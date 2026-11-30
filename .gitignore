@@ -1,0 +1,35 @@
+# === Secrets ===
+.env
+
+# === Python cache ===
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+*.pyd
+
+# === Virtual environments ===
+.venv/
+venv/
+env/
+
+# === Large IMDB raw data dumps (re-downloadable) ===
+*.tsv.gz
+*.tsv
+
+# === Trained ML artifacts (re-trainable via train_model.py) ===
+sentiment_model.pkl
+tfidf_vectorizer.pkl
+
+# === SQLite databases ===
+*.db
+
+# === Temporary files ===
+tmp/
+*.tmp
+
+# === OS / Editor ===
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

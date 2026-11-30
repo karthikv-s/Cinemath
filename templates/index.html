@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="CineMatch — Your personal AI-powered film diary. Log reviews, get sentiment analysis, and discover films tailored to your taste.">
+  <meta name="theme-color" content="#1a1410">
+  <title>CineMatch — Your Film Diary & AI Recommendations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Noto+Sans+Malayalam:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script>
+    if (localStorage.getItem('cinematch_theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+</head>
+<body>
+  <!-- Header / Navigation Bar -->
+  <header class="site-header">
+    <div class="header-container">
+      <a href="#" class="logo" id="logoLink">
+        <span class="logo-cine">Cine</span><span class="logo-match">Match</span>
+      </a>
+      <nav class="main-nav">
+        <a href="#" class="active" id="tabHome">Home</a>
+        <a href="#" id="tabReviews">My Reviews</a>
+        <a href="#" id="tabRecs">Recommendations</a>
+        <button id="btnProfileNav" class="btn-profile-pill" style="display: none;">
+          <span id="navAvatarWrap" class="nav-avatar-wrap"></span>
+          <span id="navProfileName">Profile</span>
+        </button>
+        <button id="btnLoginNav" class="btn-outline-auth">Sign In</button>
+        <button id="themeToggleBtn" class="btn-theme-toggle" type="button" title="Switch theme" aria-label="Toggle dark mode">🌙</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <!-- VIEW: Home (Discover & Search) -->
+    <div id="viewHome">
+      <section class="editorial-hero">
+        <div class="eyebrow">CURATED CINEMA & AI INSIGHTS</div>
+        <h1 class="hero-title">Discover Your Next <span class="italic-highlight">Favourite Film</span></h1>
+        <p class="hero-sub">Powered by AI sentiment intelligence that understands your mood, not just star ratings.</p>
+        
+        <div class="search-mode-toggle" id="searchModeToggle">
+          <button type="button" class="mode-btn active" data-mode="movies">Movies</button>
+          <button type="button" class="mode-btn" data-mode="series">Web Series</button>
+        </div>
+
+        <div class="search-bar-container">
+          <input type="search" id="searchInput" name="movie_search" class="search-input" placeholder="Search a film you love (e.g. Naran, Shawshank, Inception)..." autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly');">
+          <button id="searchBtn" class="search-btn" type="button">Search</button>
+        </div>
+      </section>
+
+      <section id="resultsSection" class="results-section">
+        <div class="section-header">
+          <h2 class="section-title">Featured <span class="italic-highlight">Discoveries</span></h2>
+        </div>
+        <div id="movieGrid" class="editorial-grid">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+    </div>
+
+    <!-- VIEW: My Past Reviews (Matches User's Reference Design) -->
+    <div id="viewReviews" style="display: none;" class="view-reviews-section">
+      <div class="diary-header">
+        <div class="eyebrow">YOUR FILM DIARY</div>
+        <div class="title-row">
+          <h1 class="diary-title">My Past <span class="italic-highlight">Reviews</span></h1>
+          <span class="logged-counter" id="filmsLoggedCount">3 films logged</span>
+        </div>
+        <div class="header-divider"></div>
+
+        <!-- Media Type Switch (Movies / Web Series) + Language Filter Chips -->
+        <div class="reviews-controls-row">
+          <div class="search-mode-toggle" id="reviewsMediaToggle" style="margin-bottom: 0;">
+            <button type="button" class="mode-btn active" data-media="movies">Movies</button>
+            <button type="button" class="mode-btn" data-media="series">Web Series</button>
+          </div>
+          <div class="filter-chips" id="filterChipsContainer">
+            <button class="chip active" data-filter="all">All</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Film Diary Grid -->
+      <div id="userReviewsGrid" class="editorial-grid">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+
+    <!-- VIEW: Recommendations -->
+    <div id="viewRecs" style="display: none;" class="view-recs-section">
+      <div class="diary-header">
+        <div class="eyebrow">TAILORED FOR YOU · 907,000+ FILMS &amp; 377,000+ SERIES</div>
+        <div class="title-row">
+          <h1 class="diary-title">AI <span class="italic-highlight">Recommendations</span></h1>
+          <span class="logged-counter">Smart Picks</span>
+        </div>
+        <div class="header-divider"></div>
+      </div>
+
+      <!-- Taste Profile Banner (populated by JS) -->
+      <div id="tasteProfileBanner" class="taste-profile-banner" style="display:none;"></div>
+
+      <div class="section-header" style="margin-top: 8px;">
+        <h2 class="section-title">Recommended <span class="italic-highlight">Movies</span></h2>
+      </div>
+      <div id="userRecsGrid" class="editorial-grid">
+        <!-- Populated by JS -->
+      </div>
+
+      <div class="section-header" style="margin-top: 52px;">
+        <h2 class="section-title">Recommended <span class="italic-highlight">Web Series</span></h2>
+      </div>
+      <div id="userSeriesRecsGrid" class="editorial-grid">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+    <!-- VIEW: User Profile -->
+    <div id="viewProfile" style="display: none;" class="view-profile-section">
+      <div class="diary-header">
+        <div class="eyebrow">PERSONAL CINEPHILE IDENTITY</div>
+        <div class="title-row">
+          <h1 class="diary-title">My <span class="italic-highlight">Profile</span></h1>
+          <button id="btnSignOutProfile" class="btn-outline-auth">Sign Out</button>
+        </div>
+        <div class="header-divider"></div>
+      </div>
+
+      <!-- Profile Identity Card -->
+      <section class="profile-identity-card">
+        <div class="profile-avatar-col">
+          <div class="profile-avatar-circle" id="profileAvatarPreview" title="Click to upload from gallery">
+            <span id="profileAvatarInitial">?</span>
+          </div>
+          <input type="file" id="avatarFileInput" accept="image/*" style="display: none;">
+          <button type="button" id="btnUploadAvatar" class="btn-secondary-outline">Upload from Gallery</button>
+        </div>
+
+        <div class="profile-fields-col">
+          <div class="profile-field-grid">
+            <div class="profile-field">
+              <label for="profileUsernameInput" class="profile-label">Username</label>
+              <input type="text" id="profileUsernameInput" class="auth-input" placeholder="Your username">
+            </div>
+            <div class="profile-field">
+              <label for="profileEmailInput" class="profile-label">Email Address</label>
+              <input type="email" id="profileEmailInput" class="auth-input" placeholder="Your email">
+            </div>
+          </div>
+          <div class="profile-actions-row">
+            <button type="button" id="saveProfileBtn" class="btn-primary-terracotta">Save Profile Changes</button>
+            <span id="profileSaveStatus" class="profile-save-status"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Top 5 Favourite Movies -->
+      <section class="profile-fav-section">
+        <div class="fav-section-header">
+          <div>
+            <h2 class="fav-section-title">Top 5 Favourite <span class="italic-highlight">Movies</span></h2>
+            <p class="fav-section-sub" id="topMoviesCounter">0 / 5 selected</p>
+          </div>
+          <div class="fav-search-wrap">
+            <input type="search" id="favMovieSearchInput" class="fav-search-input" placeholder="Search a movie to add..." autocomplete="off">
+            <div id="favMovieResults" class="fav-search-dropdown" style="display: none;"></div>
+          </div>
+        </div>
+        <div id="topMoviesGrid" class="fav-five-grid"></div>
+      </section>
+
+      <!-- Top 5 Favourite Web Series -->
+      <section class="profile-fav-section">
+        <div class="fav-section-header">
+          <div>
+            <h2 class="fav-section-title">Top 5 Favourite <span class="italic-highlight">Web Series</span></h2>
+            <p class="fav-section-sub" id="topSeriesCounter">0 / 5 selected</p>
+          </div>
+          <div class="fav-search-wrap">
+            <input type="search" id="favSeriesSearchInput" class="fav-search-input" placeholder="Search a web series to add..." autocomplete="off">
+            <div id="favSeriesResults" class="fav-search-dropdown" style="display: none;"></div>
+          </div>
+        </div>
+        <div id="topSeriesGrid" class="fav-five-grid"></div>
+      </section>
+
+      <!-- Top 5 Favourite Directors -->
+      <section class="profile-fav-section">
+        <div class="fav-section-header">
+          <div>
+            <h2 class="fav-section-title">Top 5 Favourite <span class="italic-highlight">Directors</span></h2>
+            <p class="fav-section-sub" id="topDirectorsCounter">0 / 5 selected</p>
+          </div>
+          <div class="fav-search-wrap">
+            <input type="search" id="favDirectorSearchInput" class="fav-search-input" placeholder="Search a director to add..." autocomplete="off">
+            <div id="favDirectorResults" class="fav-search-dropdown" style="display: none;"></div>
+          </div>
+        </div>
+        <div id="topDirectorsGrid" class="fav-five-grid"></div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- Movie Detail & Review Modal -->
+  <div id="movieModal" class="editorial-modal" style="display: none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box">
+      <button class="modal-close-btn" id="closeModal">&times;</button>
+      <div class="modal-layout">
+        <div class="modal-cover-col">
+          <img id="modalPoster" src="" alt="Film Cover" class="modal-poster-img" loading="lazy">
+        </div>
+        <div class="modal-content-col">
+          <div class="modal-meta-top" id="modalGenre">Drama • 2024</div>
+          <h2 id="modalTitle" class="modal-film-title">Movie Title</h2>
+          <div id="seriesMetaBar" class="series-meta-bar" style="display: none;"></div>
+          <p id="modalSynopsis" class="modal-synopsis">Synopsis description goes here...</p>
+          
+          <div class="modal-review-form">
+            <h3 class="form-title">Log Your Review</h3>
+
+            <div id="unreleasedNotice" class="unreleased-notice" style="display: none;">
+              ⏳ This title hasn't been released yet — you can rate and review it once it's out!
+            </div>
+
+            <div id="reviewFormInputs">
+            <!-- Series Review Scope Picker (shown only for Web Series) -->
+            <div id="seriesScopeSection" class="series-scope-section" style="display: none;">
+              <div class="series-scope-pills" id="seriesScopePills">
+                <button type="button" class="scope-pill active" data-scope="whole">Whole Series</button>
+                <button type="button" class="scope-pill" data-scope="season">Per Season</button>
+                <button type="button" class="scope-pill" data-scope="episode">Per Episode</button>
+              </div>
+              <div class="series-scope-selectors" id="seriesScopeSelectors" style="display: none;">
+                <select id="seriesSeasonSelect" class="series-select"></select>
+                <select id="seriesEpisodeSelect" class="series-select" style="display: none;"></select>
+              </div>
+            </div>
+            <div class="rating-picker-wrapper">
+              <span class="picker-label">Rating:</span>
+              <div class="star-rating" id="starRating">
+                <span data-value="1">★</span>
+                <span data-value="2">★</span>
+                <span data-value="3">★</span>
+                <span data-value="4">★</span>
+                <span data-value="5">★</span>
+              </div>
+              <span id="starRatingValue" class="rating-value-display">0 / 5</span>
+            </div>
+
+            <textarea id="reviewText" class="review-textarea" rows="4" placeholder="Write your thoughts... What resonated with you?"></textarea>
+            
+            <div class="form-btn-row" style="gap: 10px; flex-wrap: wrap;">
+              <button id="analyzeReviewBtn" class="btn-primary-terracotta">Analyse & Log Review</button>
+              <button id="deleteReviewBtn" type="button" class="btn-danger-outline" style="display: none;">Delete Review</button>
+            </div>
+            </div>
+            
+            <!-- Sentiment Intelligence Result -->
+            <div id="sentimentResult" class="sentiment-box" style="display: none;">
+              <div class="sentiment-headline">
+                <span class="sentiment-badge" id="sentimentLabel">POSITIVE</span>
+                <span class="sentiment-tags" id="sentimentTags">Deep, Moving</span>
+              </div>
+              <div class="sentiment-meter">
+                <div id="sentimentScoreBar" class="sentiment-meter-fill"></div>
+              </div>
+              <p id="sentimentRecommendations" class="sentiment-note"></p>
+              
+              <div id="modalSuggestions" style="display: none; margin-top: 18px;">
+                <h4 class="suggestions-title">Similar recommendations:</h4>
+                <div id="modalSuggestionsGrid" class="modal-suggestions-grid"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authentication Modal (Sign In / Register / Reset) -->
+  <div id="loginModal" class="editorial-modal" style="display: none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box modal-box-small">
+      <button class="modal-close-btn" id="closeLoginModal">&times;</button>
+      
+      <!-- View: Login / Register -->
+      <div id="authViewMain" class="auth-form-wrap">
+        <h2 id="authTitle" class="auth-heading">Sign In</h2>
+        <p class="auth-sub">Access your personal film diary & AI recommendations.</p>
+        
+        <input type="email" id="emailInput" class="auth-input" placeholder="Email Address" autocomplete="email" style="display: none;">
+        <input type="text" id="usernameInput" class="auth-input" placeholder="Username or Email" autocomplete="username">
+        <input type="password" id="passwordInput" class="auth-input" placeholder="Password" autocomplete="current-password">
+        
+        <div class="auth-help-row">
+          <a href="#" id="linkForgotPassword" class="auth-link">Forgot password?</a>
+        </div>
+        
+        <button class="btn-primary-terracotta btn-block" id="submitAuthBtn">Sign In</button>
+        
+        <div class="auth-footer-toggle">
+          <span id="authToggleText">Need an account?</span>
+          <a href="#" id="linkToggleAuth" class="auth-link-bold">Create one</a>
+        </div>
+      </div>
+
+      <!-- View: Forgot Password -->
+      <div id="authViewForgot" class="auth-form-wrap" style="display: none;">
+        <h2 class="auth-heading">Reset Password</h2>
+        <p class="auth-sub">Enter your email to receive a 6-digit verification code.</p>
+        <input type="email" id="forgotEmailInput" class="auth-input" placeholder="Your Email Address">
+        <button class="btn-primary-terracotta btn-block" id="submitForgotBtn">Send Verification Code</button>
+        <div class="auth-footer-toggle">
+          <a href="#" id="linkBackToLogin" class="auth-link">Back to Sign In</a>
+        </div>
+      </div>
+
+      <!-- View: Reset Password (Code Entry) -->
+      <div id="authViewReset" class="auth-form-wrap" style="display: none;">
+        <h2 class="auth-heading">Enter Code</h2>
+        <input type="text" id="resetCodeInput" class="auth-input auth-code-input" placeholder="6-Digit Code">
+        <input type="password" id="newPasswordInput" class="auth-input" placeholder="New Password">
+        <button class="btn-primary-terracotta btn-block" id="submitResetBtn">Update Password</button>
+      </div>
+
+      <p id="loginError" class="auth-error-msg" style="display: none;"></p>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

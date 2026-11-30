@@ -1,0 +1,1549 @@
+document.addEventListener('DOMContentLoaded', () => {
+  // Elements
+  const tabHome = document.getElementById('tabHome');
+  const tabReviews = document.getElementById('tabReviews');
+  const tabRecs = document.getElementById('tabRecs');
+
+  const viewHome = document.getElementById('viewHome');
+  const viewReviews = document.getElementById('viewReviews');
+  const viewRecs = document.getElementById('viewRecs');
+  const viewProfile = document.getElementById('viewProfile');
+
+  const btnProfileNav = document.getElementById('btnProfileNav');
+  const navAvatarWrap = document.getElementById('navAvatarWrap');
+  const navProfileName = document.getElementById('navProfileName');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
+
+  function syncThemeUI() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (themeToggleBtn) {
+      themeToggleBtn.textContent = isDark ? '☀️' : '🌙';
+      themeToggleBtn.title = isDark ? 'Switch to light theme' : 'Switch to dark theme';
+    }
+  }
+  syncThemeUI();
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('cinematch_theme', 'light');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('cinematch_theme', 'dark');
+      }
+      syncThemeUI();
+    });
+  }
+
+  const searchInput = document.getElementById('searchInput');
+  const searchBtn = document.getElementById('searchBtn');
+  const movieGrid = document.getElementById('movieGrid');
+  const resultsSection = document.getElementById('resultsSection');
+  const userReviewsGrid = document.getElementById('userReviewsGrid');
+  const userRecsGrid = document.getElementById('userRecsGrid');
+  const filmsLoggedCount = document.getElementById('filmsLoggedCount');
+  const filterChipsContainer = document.getElementById('filterChipsContainer');
+
+  // Modal Elements
+  const movieModal = document.getElementById('movieModal');
+  const closeModalBtn = document.getElementById('closeModal');
+  const modalPoster = document.getElementById('modalPoster');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalGenre = document.getElementById('modalGenre');
+  const modalSynopsis = document.getElementById('modalSynopsis');
+
+  const reviewText = document.getElementById('reviewText');
+  const analyzeBtn = document.getElementById('analyzeReviewBtn');
+  const sentimentResult = document.getElementById('sentimentResult');
+  const sentimentLabel = document.getElementById('sentimentLabel');
+  const sentimentTags = document.getElementById('sentimentTags');
+  const sentimentScoreBar = document.getElementById('sentimentScoreBar');
+  const sentimentRecommendations = document.getElementById('sentimentRecommendations');
+  const starRatingValue = document.getElementById('starRatingValue');
+
+  // Auth Elements
+  const loginModal = document.getElementById('loginModal');
+  const closeLoginModal = document.getElementById('closeLoginModal');
+  const btnLoginNav = document.getElementById('btnLoginNav');
+  const loginError = document.getElementById('loginError');
+
+  const authViewMain = document.getElementById('authViewMain');
+  const authViewForgot = document.getElementById('authViewForgot');
+  const authViewReset = document.getElementById('authViewReset');
+
+  const authTitle = document.getElementById('authTitle');
+  const emailInput = document.getElementById('emailInput');
+  const usernameInput = document.getElementById('usernameInput');
+  const passwordInput = document.getElementById('passwordInput');
+  const submitAuthBtn = document.getElementById('submitAuthBtn');
+  const authToggleText = document.getElementById('authToggleText');
+  const linkToggleAuth = document.getElementById('linkToggleAuth');
+  const linkForgotPassword = document.getElementById('linkForgotPassword');
+
+  const forgotEmailInput = document.getElementById('forgotEmailInput');
+  const submitForgotBtn = document.getElementById('submitForgotBtn');
+  const linkBackToLogin = document.getElementById('linkBackToLogin');
+
+  const resetCodeInput = document.getElementById('resetCodeInput');
+  const newPasswordInput = document.getElementById('newPasswordInput');
+  const submitResetBtn = document.getElementById('submitResetBtn');
+
+  // State
+  let currentUser = localStorage.getItem('currentUser') || null;
+  let currentMovieId = null;
+  let currentMovieLanguage = '';
+  let currentMovieYear = '';
+  let currentRating = 0;
+  let allReviewsCache = [];
+  let currentFilter = 'all';
+  let isRegistering = false;
+  let resetEmailTarget = '';
+  let profileData = {
+    username: currentUser || '',
+    email: '',
+    avatar_data: '',
+    top_movies: [],
+    top_series: [],
+    top_directors: []
+  };
+
+  // Initialize Auth Button
+  updateAuthNavButton();
+
+  // Color palettes for Criterion book-jacket artistic covers
+  const coverPalettes = [
+    'linear-gradient(180deg, #57784d 0%, #3d5836 40%, #1e2c1e 100%)', // Forest green (Naran style)
+    'linear-gradient(180deg, #d49886 0%, #b25841 40%, #592318 100%)', // Terracotta rose (Laila Majnu style)
+    'linear-gradient(180deg, #bc863a 0%, #855319 45%, #2a1906 100%)', // Golden amber (Shawshank style)
+    'linear-gradient(180deg, #6c819a 0%, #3d5068 45%, #182230 100%)', // Slate Indigo
+    'linear-gradient(180deg, #9a6c81 0%, #683d50 45%, #301822 100%)', // Plum Wine
+    'linear-gradient(180deg, #7a8264 0%, #4f573b 45%, #242918 100%)'  // Olive Moss
+  ];
+
+  function getCoverStyle(movie) {
+    const title = (movie.title || '').toLowerCase();
+    const lang = (movie.language || '').toLowerCase();
+
+    if (title.includes('naran')) {
+      return {
+        bg: 'linear-gradient(180deg, #537549 0%, #3e5a37 35%, #1d2d1d 100%)',
+        langTag: 'MALAYALAM',
+        nativeHtml: '<div class="native-title">നരൻ</div><div class="cover-subtitle">NARAN</div>'
+      };
+    }
+    if (title.includes('laila majnu')) {
+      return {
+        bg: 'linear-gradient(180deg, #d39785 0%, #b25841 40%, #562319 100%)',
+        langTag: 'HINDI',
+        nativeHtml: '<div class="cover-title">Laila<br>Majnu</div>'
+      };
+    }
+    if (title.includes('shawshank')) {
+      return {
+        bg: 'linear-gradient(180deg, #bd8539 0%, #855319 45%, #2a1906 100%)',
+        langTag: 'ENGLISH',
+        nativeHtml: '<div class="cover-title">The Shawshank<br>Redemption</div>'
+      };
+    }
+
+    // Dynamic gradient generation
+    let hash = 0;
+    for (let i = 0; i < title.length; i++) hash = title.charCodeAt(i) + ((hash << 5) - hash);
+    const paletteIndex = Math.abs(hash) % coverPalettes.length;
+
+    const langTag = (movie.language || movie.genre || 'FILM').toUpperCase();
+
+    // Format multi-line title
+    const words = movie.title.split(' ');
+    let formattedTitle = movie.title;
+    if (words.length >= 2 && words.length <= 4) {
+      const mid = Math.ceil(words.length / 2);
+      formattedTitle = words.slice(0, mid).join(' ') + '<br>' + words.slice(mid).join(' ');
+    }
+
+    return {
+      bg: coverPalettes[paletteIndex],
+      langTag: langTag,
+      nativeHtml: `<div class="cover-title">${formattedTitle}</div>`
+    };
+  }
+
+  // --- Render Film / Series Diary Cards ---
+  let reviewsMediaMode = 'movies';
+  const reviewsMediaToggle = document.getElementById('reviewsMediaToggle');
+  if (reviewsMediaToggle) {
+    reviewsMediaToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      reviewsMediaToggle.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      reviewsMediaMode = btn.getAttribute('data-media');
+      const modeReviews = allReviewsCache.filter(r =>
+        reviewsMediaMode === 'series' ? r.media_type === 'series' : r.media_type !== 'series'
+      );
+      renderFilterChips(modeReviews);
+      renderDiaryCards(allReviewsCache);
+    });
+  }
+
+  function renderDiaryCards(reviews) {
+    userReviewsGrid.innerHTML = '';
+
+    // Filter by Movies vs Web Series first
+    let filtered = reviews.filter(r =>
+      reviewsMediaMode === 'series' ? r.media_type === 'series' : r.media_type !== 'series'
+    );
+
+    if (currentFilter !== 'all') {
+      filtered = filtered.filter(r => (r.language || 'English').toLowerCase() === currentFilter.toLowerCase());
+    }
+
+    // Update Counter
+    const count = filtered.length;
+    const noun = reviewsMediaMode === 'series' ? 'series' : (count === 1 ? 'film' : 'films');
+    filmsLoggedCount.textContent = `${count} ${noun} logged`;
+
+    if (filtered.length === 0) {
+      userReviewsGrid.innerHTML = `<p style="color: var(--text-muted); grid-column: 1/-1; padding: 30px 0;">No ${reviewsMediaMode === 'series' ? 'web series' : 'movie'} reviews found in this category.</p>`;
+      return;
+    }
+
+    filtered.forEach(movie => {
+      const card = document.createElement('div');
+      card.className = 'film-card';
+
+      const coverInfo = getCoverStyle(movie);
+      const rating = parseFloat(movie.rating) || 0;
+      const year = movie.year || (movie.release_date ? movie.release_date.slice(0, 4) : '');
+      const loggedDate = movie.logged_date || 'Sep 2026';
+      const snippet = movie.review_text && movie.review_text.trim().length > 0 
+        ? movie.review_text 
+        : 'Your review text appears here.';
+
+      let scopeBadgeHtml = '';
+      if (movie.media_type === 'series') {
+        if (movie.review_scope === 'episode' && movie.season_num && movie.episode_num) {
+          const epPart = movie.episode_title ? ` · ${movie.episode_title}` : '';
+          scopeBadgeHtml = `<span class="scope-badge">S${String(movie.season_num).padStart(2, '0')} E${String(movie.episode_num).padStart(2, '0')}${epPart}</span>`;
+        } else if (movie.review_scope === 'season' && movie.season_num) {
+          scopeBadgeHtml = `<span class="scope-badge">Season ${movie.season_num}</span>`;
+        } else {
+          scopeBadgeHtml = `<span class="scope-badge">Whole Series</span>`;
+        }
+      }
+
+      // Generate 5-bar dash rating indicator
+      let dashBarsHtml = '';
+      for (let i = 1; i <= 5; i++) {
+        if (rating >= i) {
+          dashBarsHtml += '<span class="dash-segment filled"></span>';
+        } else if (rating >= i - 0.5) {
+          dashBarsHtml += '<span class="dash-segment half"></span>';
+        } else {
+          dashBarsHtml += '<span class="dash-segment"></span>';
+        }
+      }
+
+      card.innerHTML = `
+        <div class="card-cover" style="background: ${coverInfo.bg};">
+          ${movie.poster_url ? `<img class="cover-poster-img" src="${movie.poster_url}" alt="${movie.title}" onerror="this.style.display='none'">` : ''}
+          <div class="cover-poster-overlay"></div>
+          <div class="cover-lang-tag">${coverInfo.langTag}</div>
+          <div class="cover-bottom">
+            ${coverInfo.nativeHtml}
+          </div>
+        </div>
+        <div class="card-details">
+          <div class="card-title-row">
+            <h3 class="card-film-title">${movie.title}</h3>
+            <span class="card-year">${year}</span>
+          </div>
+          ${scopeBadgeHtml}
+          <div class="dash-rating-bar">
+            ${dashBarsHtml}
+          </div>
+          <p class="card-review-snippet">${snippet}</p>
+          <div class="card-dotted-divider">
+            <div class="card-footer-row">
+              <span class="card-logged-date">Logged ${loggedDate}</span>
+              <span style="display:flex;align-items:center;gap:8px;">
+                <span class="card-rating-number">${rating} / 5</span>
+                ${movie.review_id ? `<button type="button" class="card-delete-btn" title="Delete review">Delete</button>` : ''}
+              </span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const delBtn = card.querySelector('.card-delete-btn');
+      if (delBtn) {
+        delBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await deleteUserReview(movie.review_id);
+        });
+      }
+      card.addEventListener('click', () => openModal(movie));
+      userReviewsGrid.appendChild(card);
+    });
+  }
+
+  // --- Dynamic Filter Chips Logic (supports all languages in diary) ---
+  function renderFilterChips(reviews) {
+    const langs = [];
+    const seen = new Set();
+    reviews.forEach(r => {
+      const lang = (r.language || '').trim();
+      if (lang && lang.toLowerCase() !== 'unknown' && !seen.has(lang.toLowerCase())) {
+        seen.add(lang.toLowerCase());
+        langs.push(lang);
+      }
+    });
+    langs.sort((a, b) => a.localeCompare(b));
+
+    if (currentFilter !== 'all' && !seen.has(currentFilter.toLowerCase())) {
+      currentFilter = 'all';
+    }
+
+    filterChipsContainer.innerHTML = `<button class="chip ${currentFilter === 'all' ? 'active' : ''}" data-filter="all">All</button>` +
+      langs.map(lang => {
+        const key = lang.toLowerCase();
+        return `<button class="chip ${currentFilter === key ? 'active' : ''}" data-filter="${key}">${lang}</button>`;
+      }).join('');
+  }
+
+  filterChipsContainer.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    filterChipsContainer.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    currentFilter = chip.getAttribute('data-filter');
+    renderDiaryCards(allReviewsCache);
+  });
+
+  // --- Fetch Reviews ---
+  async function fetchUserReviews() {
+    if (!currentUser) {
+      userReviewsGrid.innerHTML = '<p style="color:var(--text-muted); grid-column: 1/-1;">Sign in to view your film diary.</p>';
+      filmsLoggedCount.textContent = '0 films logged';
+      renderFilterChips([]);
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/user/reviews?username=${encodeURIComponent(currentUser)}`);
+      const data = await res.json();
+      allReviewsCache = data.results || [];
+      const modeReviews = allReviewsCache.filter(r =>
+        reviewsMediaMode === 'series' ? r.media_type === 'series' : r.media_type !== 'series'
+      );
+      renderFilterChips(modeReviews);
+      renderDiaryCards(allReviewsCache);
+    } catch (err) {
+      console.error(err);
+      userReviewsGrid.innerHTML = '<p style="color: var(--accent-terracotta);">Unable to load review diary.</p>';
+    }
+  }
+
+  // --- Tab Navigation ---
+  function switchTab(activeTab, activeView) {
+    [tabHome, tabReviews, tabRecs, btnProfileNav].forEach(t => { if (t) t.classList.remove('active'); });
+    [viewHome, viewReviews, viewRecs, viewProfile].forEach(v => { if (v) v.style.display = 'none'; });
+    if (activeTab) activeTab.classList.add('active');
+    if (activeView) activeView.style.display = 'block';
+  }
+
+  tabHome.addEventListener('click', (e) => {
+    e.preventDefault();
+    switchTab(tabHome, viewHome);
+    fetchHomeDiscoveries();
+  });
+
+  tabReviews.addEventListener('click', (e) => {
+    e.preventDefault();
+    switchTab(tabReviews, viewReviews);
+    fetchUserReviews();
+  });
+
+  tabRecs.addEventListener('click', (e) => {
+    e.preventDefault();
+    switchTab(tabRecs, viewRecs);
+    fetchRecommendations();
+  });
+
+  document.getElementById('logoLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    switchTab(tabHome, viewHome);
+    fetchHomeDiscoveries();
+  });
+
+  // --- Home Discoveries & Search ---
+  async function fetchHomeDiscoveries() {
+    movieGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1; padding:20px 0;">✦ Loading featured discoveries…</p>';
+    try {
+      let results = [];
+      if (currentUser) {
+        // Try smart recommendations first
+        const sr = await fetch(`/api/smart_recommend?username=${encodeURIComponent(currentUser)}&limit=12`);
+        const sd = await sr.json();
+        results = sd.results || [];
+      }
+      if (!results.length) {
+        const res  = await fetch('/api/recommend');
+        const data = await res.json();
+        results = data.results || [];
+      }
+      renderGenericGrid(results, movieGrid);
+    } catch (err) {
+      console.error(err);
+      movieGrid.innerHTML = '<p style="color:var(--accent-terracotta); grid-column:1/-1;">Unable to load featured discoveries.</p>';
+    }
+  }
+
+  async function fetchRecommendations() {
+    const recsGrid = document.getElementById('userRecsGrid');
+    const seriesRecsGrid = document.getElementById('userSeriesRecsGrid');
+    const profileBanner = document.getElementById('tasteProfileBanner');
+
+    recsGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1; padding:20px 0;">✦ Curating movies from your directors, top picks &amp; reviews…</p>';
+    if (seriesRecsGrid) {
+      seriesRecsGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1; padding:20px 0;">✦ Curating web series tailored to your taste…</p>';
+    }
+    if (profileBanner) profileBanner.style.display = 'none';
+
+    try {
+      if (currentUser) {
+        const res  = await fetch(`/api/smart_recommend?username=${encodeURIComponent(currentUser)}&limit=12`);
+        const data = await res.json();
+
+        const p = data.profile;
+        if (profileBanner && p && (p.review_count > 0 || p.fav_movies_count > 0 || p.fav_series_count > 0 || (p.top_directors && p.top_directors.length > 0))) {
+          const parts = [];
+          if (p.review_count > 0) parts.push(`${p.review_count} review${p.review_count !== 1 ? 's' : ''}`);
+          if (p.fav_movies_count > 0) parts.push(`${p.fav_movies_count} fav movie${p.fav_movies_count !== 1 ? 's' : ''}`);
+          if (p.fav_series_count > 0) parts.push(`${p.fav_series_count} fav series`);
+          if (p.top_directors && p.top_directors.length > 0) parts.push(`${p.top_directors.length} director${p.top_directors.length !== 1 ? 's' : ''}`);
+
+          profileBanner.innerHTML = `
+            <div class="profile-banner-inner">
+              <span class="profile-icon">◈</span>
+              <div class="profile-text">
+                <strong>Your Taste Profile</strong>
+                <span>Based on ${parts.join(' · ')}</span>
+              </div>
+              <div class="profile-genres">
+                ${(p.top_genres || []).slice(0, 4).map(g => `<span class="genre-chip">${g}</span>`).join('')}
+                ${(p.top_directors || []).slice(0, 2).map(d => `<span class="genre-chip">🎬 ${d}</span>`).join('')}
+              </div>
+            </div>
+          `;
+          profileBanner.style.display = 'block';
+        }
+
+        renderSmartRecsGrid(data.results || [], recsGrid, 'Log reviews or add Top 5 Movies/Directors in your Profile to unlock personalised movie picks!');
+        if (seriesRecsGrid) {
+          renderSmartRecsGrid(data.series_results || [], seriesRecsGrid, 'Add Top 5 Web Series in your Profile or log films to unlock personalised series picks!');
+        }
+      } else {
+        const res  = await fetch('/api/recommend');
+        const data = await res.json();
+        renderSmartRecsGrid(data.results || [], recsGrid, 'Sign in to get personalised movie picks.');
+        if (seriesRecsGrid) {
+          renderSmartRecsGrid([], seriesRecsGrid, 'Sign in & add your Top 5 Web Series in Profile to get personalised series picks.');
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      recsGrid.innerHTML = '<p style="color:var(--accent-terracotta); grid-column:1/-1;">Unable to load recommendations.</p>';
+    }
+  }
+
+  function renderSmartRecsGrid(movies, container, emptyMsg) {
+    container.innerHTML = '';
+    if (!movies || movies.length === 0) {
+      container.innerHTML = `<p style="color:var(--text-muted); grid-column:1/-1;">${emptyMsg || 'No picks available yet.'}</p>`;
+      return;
+    }
+    movies.forEach(movie => {
+      const card = document.createElement('div');
+      card.className = 'film-card rec-card';
+      const coverInfo = getCoverStyle(movie);
+      const year = movie.year || '';
+      const imdbRating = movie.rating ? parseFloat(movie.rating).toFixed(1) : null;
+      const matchPct   = movie.match_score ? Math.round(movie.match_score * 100) : null;
+
+      card.innerHTML = `
+        <div class="card-cover" style="background: ${coverInfo.bg};">
+          ${movie.poster_url ? `<img class="cover-poster-img" src="${movie.poster_url}" alt="${movie.title}" onerror="this.style.display='none'">` : ''}
+          <div class="cover-poster-overlay"></div>
+          <div class="cover-lang-tag">${coverInfo.langTag}</div>
+          ${imdbRating ? `<div class="imdb-badge">★ ${imdbRating}</div>` : ''}
+          <div class="cover-bottom">
+            ${coverInfo.nativeHtml}
+          </div>
+        </div>
+        <div class="card-details">
+          <div class="card-title-row">
+            <h3 class="card-film-title">${movie.title}</h3>
+            <span class="card-year">${year}</span>
+          </div>
+          <p class="card-review-snippet" style="font-style:normal; color:var(--text-muted);">
+            ${movie.reason ? `<strong style="color:var(--accent-terracotta);">${movie.reason}</strong>` : (movie.synopsis ? movie.synopsis.slice(0, 80) + '…' : (movie.genre || 'Film'))}
+          </p>
+          ${matchPct ? `<div class="match-indicator"><span class="match-bar" style="width:${Math.min(matchPct,100)}%"></span><span class="match-label">${matchPct}% match</span></div>` : ''}
+        </div>
+      `;
+      card.addEventListener('click', () => openModal(movie));
+      container.appendChild(card);
+    });
+  }
+
+  function renderGenericGrid(movies, container) {
+    container.innerHTML = '';
+    if (!movies || movies.length === 0) {
+      container.innerHTML = '<p style="color: var(--text-muted); grid-column: 1/-1;">No films found.</p>';
+      return;
+    }
+
+    movies.forEach(movie => {
+      const card = document.createElement('div');
+      card.className = 'film-card';
+      const coverInfo = getCoverStyle(movie);
+      const year = movie.year || (movie.release_date ? movie.release_date.slice(0, 4) : '');
+
+      card.innerHTML = `
+        <div class="card-cover" style="background: ${coverInfo.bg};">
+          ${movie.poster_url ? `<img class="cover-poster-img" src="${movie.poster_url}" alt="${movie.title}" onerror="this.style.display='none'">` : ''}
+          <div class="cover-poster-overlay"></div>
+          <div class="cover-lang-tag">${coverInfo.langTag}</div>
+          <div class="cover-bottom">
+            ${coverInfo.nativeHtml}
+          </div>
+        </div>
+        <div class="card-details">
+          <div class="card-title-row">
+            <h3 class="card-film-title">${movie.title}</h3>
+            <span class="card-year">${year}</span>
+          </div>
+          <p class="card-review-snippet" style="font-style: normal; color: var(--text-muted);">
+            ${movie.synopsis ? movie.synopsis.slice(0, 85) + '...' : (movie.genre || 'Film')}
+          </p>
+        </div>
+      `;
+      card.addEventListener('click', () => openModal(movie));
+      container.appendChild(card);
+    });
+  }
+
+  // Search logic (Movies vs Web Series)
+  let searchMode = 'movies';
+  const searchModeToggle = document.getElementById('searchModeToggle');
+
+  if (searchModeToggle) {
+    searchModeToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      const newMode = btn.getAttribute('data-mode');
+      if (newMode === searchMode) return;
+
+      searchModeToggle.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      searchMode = newMode;
+
+      // Clear previous search query and cancel any in-flight search
+      clearTimeout(liveSearchTimer);
+      searchRequestSeq++;
+      searchInput.value = '';
+
+      if (searchMode === 'series') {
+        searchInput.placeholder = 'Search a web series you love (e.g. Breaking Bad, Dark, Mirzapur)...';
+        fetchSeriesDiscoveries();
+      } else {
+        searchInput.placeholder = 'Search a film you love (e.g. Naran, Shawshank, Inception)...';
+        fetchHomeDiscoveries();
+      }
+    });
+  }
+
+  async function fetchSeriesDiscoveries() {
+    movieGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1; padding:20px 0;">✦ Loading web series discoveries…</p>';
+    try {
+      let results = [];
+      if (currentUser) {
+        const sr = await fetch(`/api/smart_recommend?username=${encodeURIComponent(currentUser)}&limit=12`);
+        const sd = await sr.json();
+        results = sd.series_results || [];
+      }
+      if (!results.length) {
+        const res = await fetch('/api/search/series?q=the');
+        const data = await res.json();
+        results = data.results || [];
+      }
+      renderGenericGrid(results, movieGrid);
+    } catch (err) {
+      console.error(err);
+      movieGrid.innerHTML = '<p style="color:var(--accent-terracotta); grid-column:1/-1;">Unable to load web series.</p>';
+    }
+  }
+
+  let liveSearchTimer = null;
+  let searchRequestSeq = 0;
+
+  function performSearch() {
+    const q = searchInput.value.trim();
+    if (q.length < 2) return;
+    switchTab(tabHome, viewHome);
+    const seq = ++searchRequestSeq;
+    const endpoint = searchMode === 'series' ? '/api/search/series' : '/api/search';
+    movieGrid.innerHTML = `<p style="color:var(--text-muted); grid-column:1/-1; padding:20px 0;">✦ Searching ${searchMode === 'series' ? 'web series' : 'movies'}…</p>`;
+    fetch(`${endpoint}?q=${encodeURIComponent(q)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (seq !== searchRequestSeq) return; // Ignore stale response
+        renderGenericGrid(data.results || [], movieGrid);
+      })
+      .catch(console.error);
+  }
+
+  searchBtn.addEventListener('click', performSearch);
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      clearTimeout(liveSearchTimer);
+      performSearch();
+    }
+  });
+  searchInput.addEventListener('input', () => {
+    clearTimeout(liveSearchTimer);
+    const q = searchInput.value.trim();
+    if (q.length === 0) {
+      searchRequestSeq++;
+      if (searchMode === 'series') fetchSeriesDiscoveries();
+      else fetchHomeDiscoveries();
+      return;
+    }
+    if (q.length < 2) return;
+    liveSearchTimer = setTimeout(performSearch, 260);
+  });
+
+  // --- Modal Logic (Movies & Web Series with Season/Episode Scope) ---
+  const seriesMetaBar = document.getElementById('seriesMetaBar');
+  const seriesScopeSection = document.getElementById('seriesScopeSection');
+  const seriesScopePills = document.getElementById('seriesScopePills');
+  const seriesScopeSelectors = document.getElementById('seriesScopeSelectors');
+  const seriesSeasonSelect = document.getElementById('seriesSeasonSelect');
+  const seriesEpisodeSelect = document.getElementById('seriesEpisodeSelect');
+
+  let currentMediaType = 'movie';
+  let currentReviewScope = 'whole';
+  let currentSeriesTmdbId = null;
+  let currentReviewId = null;
+  let currentReleaseDate = '';
+
+  const unreleasedNotice = document.getElementById('unreleasedNotice');
+  const reviewFormInputs = document.getElementById('reviewFormInputs');
+  const deleteReviewBtn = document.getElementById('deleteReviewBtn');
+
+  async function deleteUserReview(reviewId, closeOnSuccess = false) {
+    if (!reviewId || !currentUser) return;
+    try {
+      const res = await fetch(`/api/review/${reviewId}?username=${encodeURIComponent(currentUser)}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        showToast('Review deleted.');
+        if (closeOnSuccess) movieModal.style.display = 'none';
+        fetchUserReviews();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        showToast(d.error || 'Restart server (start.bat) and try again.');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to delete review.');
+    }
+  }
+
+  if (deleteReviewBtn) {
+    deleteReviewBtn.addEventListener('click', () => {
+      deleteUserReview(currentReviewId, true);
+    });
+  }
+
+  async function loadSeasonEpisodes(tvId, seasonNum, preselectEp = null) {
+    if (!seriesEpisodeSelect) return;
+    const selectedOpt = seriesSeasonSelect ? seriesSeasonSelect.options[seriesSeasonSelect.selectedIndex] : null;
+    const fallbackEpCount = parseInt((selectedOpt && selectedOpt.getAttribute('data-epcount')) || '12', 10) || 12;
+
+    seriesEpisodeSelect.innerHTML = '<option value="">Loading episodes…</option>';
+    if (!tvId) {
+      seriesEpisodeSelect.innerHTML = Array.from({ length: fallbackEpCount }, (_, idx) => `<option value="${idx + 1}" data-title="">Episode ${idx + 1}</option>`).join('');
+      if (preselectEp) seriesEpisodeSelect.value = String(preselectEp);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/series/season?id=${encodeURIComponent(tvId)}&season=${encodeURIComponent(seasonNum)}`);
+      const data = await res.json();
+      const eps = data.episodes || [];
+      if (!eps.length) {
+        seriesEpisodeSelect.innerHTML = Array.from({ length: fallbackEpCount }, (_, idx) => `<option value="${idx + 1}" data-title="">Episode ${idx + 1}</option>`).join('');
+      } else {
+        seriesEpisodeSelect.innerHTML = eps.map(ep =>
+          `<option value="${ep.episode_number}" data-title="${(ep.name || '').replace(/"/g, '&quot;')}">E${String(ep.episode_number).padStart(2, '0')} — ${ep.name}</option>`
+        ).join('');
+      }
+      if (preselectEp) seriesEpisodeSelect.value = String(preselectEp);
+    } catch (err) {
+      console.error(err);
+      seriesEpisodeSelect.innerHTML = Array.from({ length: fallbackEpCount }, (_, idx) => `<option value="${idx + 1}" data-title="">Episode ${idx + 1}</option>`).join('');
+    }
+  }
+
+  function setSeriesScope(scope) {
+    currentReviewScope = scope;
+    if (seriesScopePills) {
+      seriesScopePills.querySelectorAll('.scope-pill').forEach(p => {
+        p.classList.toggle('active', p.getAttribute('data-scope') === scope);
+      });
+    }
+    if (seriesScopeSelectors) {
+      seriesScopeSelectors.style.display = scope === 'whole' ? 'none' : 'flex';
+    }
+    if (seriesEpisodeSelect) {
+      seriesEpisodeSelect.style.display = scope === 'episode' ? 'block' : 'none';
+    }
+    if (scope === 'episode' && seriesSeasonSelect && seriesSeasonSelect.value) {
+      loadSeasonEpisodes(currentSeriesTmdbId, seriesSeasonSelect.value);
+    }
+  }
+
+  if (seriesScopePills) {
+    seriesScopePills.addEventListener('click', (e) => {
+      const pill = e.target.closest('.scope-pill');
+      if (!pill) return;
+      setSeriesScope(pill.getAttribute('data-scope'));
+    });
+  }
+
+  if (seriesSeasonSelect) {
+    seriesSeasonSelect.addEventListener('change', () => {
+      if (currentReviewScope === 'episode') {
+        loadSeasonEpisodes(currentSeriesTmdbId, seriesSeasonSelect.value);
+      }
+    });
+  }
+
+  async function loadSeriesDetails(movie) {
+    if (!seriesMetaBar) return;
+    seriesMetaBar.style.display = 'inline-flex';
+    seriesMetaBar.textContent = '✦ Loading seasons & episodes…';
+    seriesSeasonSelect.innerHTML = '<option value="1">Season 1</option>';
+
+    try {
+      const params = new URLSearchParams({
+        id: String(movie.id || movie.movie_id || ''),
+        title: movie.title || movie.movie_title || '',
+        year: currentMovieYear || ''
+      });
+      const res = await fetch(`/api/series/details?${params.toString()}`);
+      if (!res.ok) {
+        seriesMetaBar.textContent = 'Web Series';
+        return;
+      }
+      const details = await res.json();
+      currentSeriesTmdbId = details.tmdb_id;
+
+      const sCount = details.number_of_seasons || 0;
+      const eCount = details.number_of_episodes || 0;
+      const statusPart = details.status ? ` • ${details.status}` : '';
+      seriesMetaBar.textContent = `${sCount} Season${sCount === 1 ? '' : 's'} • ${eCount} Episode${eCount === 1 ? '' : 's'}${statusPart}`;
+
+      if (details.overview && (!movie.synopsis || movie.synopsis === 'Logged in your film diary.')) {
+        modalSynopsis.textContent = details.overview;
+      }
+
+      if (details.seasons && details.seasons.length) {
+        seriesSeasonSelect.innerHTML = details.seasons.map(s =>
+          `<option value="${s.season_number}" data-epcount="${s.episode_count}">Season ${s.season_number} (${s.episode_count} eps)</option>`
+        ).join('');
+        if (movie.season_num) {
+          seriesSeasonSelect.value = String(movie.season_num);
+        }
+        if (currentReviewScope === 'episode') {
+          loadSeasonEpisodes(currentSeriesTmdbId, seriesSeasonSelect.value, movie.episode_num || null);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      seriesMetaBar.textContent = 'Web Series';
+    }
+  }
+
+  function openModal(movie) {
+    currentMovieId = movie.id || movie.movie_id;
+    currentMovieLanguage = movie.language || '';
+    currentMovieYear = movie.year || (movie.release_date ? movie.release_date.slice(0, 4) : '');
+    currentReleaseDate = movie.release_date || '';
+    currentMediaType = movie.media_type || (String(currentMovieId).startsWith('tv_') ? 'series' : 'movie');
+    currentSeriesTmdbId = String(currentMovieId).startsWith('tv_') ? String(currentMovieId).replace('tv_', '') : null;
+
+    modalTitle.textContent = movie.title || movie.movie_title;
+    const metaParts = [movie.language, movie.genre, currentMovieYear].filter(Boolean);
+    modalGenre.textContent = metaParts.join(' • ') || (currentMediaType === 'series' ? 'Web Series' : 'Film');
+    modalSynopsis.textContent = movie.synopsis || movie.overview || "Logged in your diary.";
+    
+    // If movie has a poster image, use it, else fallback to a nice placeholder
+    modalPoster.src = movie.poster_url || "https://images.unsplash.com/photo-1542204165-65bf26472b9b?auto=format&fit=crop&q=80&w=500";
+    modalPoster.onerror = () => {
+      modalPoster.src = "https://images.unsplash.com/photo-1542204165-65bf26472b9b?auto=format&fit=crop&q=80&w=500";
+    };
+
+    // Show or hide Series Info & Scope Picker
+    if (currentMediaType === 'series') {
+      if (seriesScopeSection) seriesScopeSection.style.display = 'block';
+      setSeriesScope(movie.review_scope || 'whole');
+      loadSeriesDetails(movie);
+    } else {
+      if (seriesMetaBar) seriesMetaBar.style.display = 'none';
+      if (seriesScopeSection) seriesScopeSection.style.display = 'none';
+      currentReviewScope = 'whole';
+    }
+
+    // Reset Review State — only pre-fill rating if opening an already-logged diary review
+    const isLoggedReview = Boolean(movie.logged_date || movie.sentiment || movie.review_text !== undefined);
+    currentReviewId = movie.review_id || null;
+    reviewText.value = movie.review_text || '';
+    currentRating = (isLoggedReview && movie.rating)
+      ? Math.min(5, Math.max(0, parseFloat(movie.rating)))
+      : 0;
+    updateStars(currentRating);
+    analyzeBtn.textContent = isLoggedReview ? 'Update Review' : 'Analyse & Log Review';
+    if (deleteReviewBtn) deleteReviewBtn.style.display = currentReviewId ? 'inline-block' : 'none';
+    sentimentResult.style.display = 'none';
+    document.getElementById('modalSuggestions').style.display = 'none';
+
+    // Check if movie/series is unreleased
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayYear = new Date().getFullYear();
+    const isFutureDate = Boolean(currentReleaseDate && currentReleaseDate.length === 10 && currentReleaseDate > todayIso);
+    const isFutureYear = Boolean(!currentReleaseDate && currentMovieYear && /^\d{4}$/.test(currentMovieYear) && parseInt(currentMovieYear, 10) > todayYear);
+    const isUnreleased = !isLoggedReview && (isFutureDate || isFutureYear);
+
+    if (unreleasedNotice && reviewFormInputs) {
+      if (isUnreleased) {
+        unreleasedNotice.textContent = `⏳ Upcoming Release (${currentReleaseDate || currentMovieYear}) — You can rate and review this once it releases!`;
+        unreleasedNotice.style.display = 'block';
+        reviewFormInputs.style.display = 'none';
+      } else {
+        unreleasedNotice.style.display = 'none';
+        reviewFormInputs.style.display = 'block';
+      }
+    }
+
+    if (movie.sentiment) {
+      sentimentResult.style.display = 'block';
+      sentimentLabel.textContent = (movie.sentiment || 'POSITIVE').toUpperCase();
+      sentimentTags.textContent = movie.sentiment_score ? `${Math.round(movie.sentiment_score * 100)}% Match` : 'Logged Review';
+      sentimentScoreBar.style.width = `${(movie.sentiment_score || 0.8) * 100}%`;
+    }
+
+    movieModal.style.display = 'flex';
+  }
+
+  closeModalBtn.addEventListener('click', () => movieModal.style.display = 'none');
+  movieModal.querySelector('.modal-backdrop').addEventListener('click', () => movieModal.style.display = 'none');
+
+  // --- Star Picker in Modal (supports half-stars: 0.5 to 5.0) ---
+  const starRatingContainer = document.getElementById('starRating');
+  const starEls = document.querySelectorAll('#starRating span');
+
+  function getStarValueFromEvent(star, e) {
+    const baseVal = parseInt(star.getAttribute('data-value'), 10);
+    const rect = star.getBoundingClientRect();
+    const isLeftHalf = (e.clientX - rect.left) < (rect.width / 2);
+    return isLeftHalf ? baseVal - 0.5 : baseVal;
+  }
+
+  starEls.forEach(star => {
+    star.addEventListener('mousemove', (e) => {
+      updateStars(getStarValueFromEvent(star, e));
+    });
+
+    star.addEventListener('click', (e) => {
+      currentRating = getStarValueFromEvent(star, e);
+      updateStars(currentRating);
+    });
+  });
+
+  if (starRatingContainer) {
+    starRatingContainer.addEventListener('mouseleave', () => {
+      updateStars(currentRating);
+    });
+  }
+
+  function updateStars(rating) {
+    starEls.forEach(s => {
+      const val = parseInt(s.getAttribute('data-value'), 10);
+      s.classList.remove('filled', 'half');
+      s.style.color = '';
+      if (rating >= val) {
+        s.classList.add('filled');
+      } else if (rating >= val - 0.5) {
+        s.classList.add('half');
+      }
+    });
+    starRatingValue.textContent = `${rating} / 5`;
+  }
+
+  // --- On-screen Toast Notification (replaces browser alert) ---
+  function showToast(message) {
+    let toast = document.getElementById('cinematchToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'cinematchToast';
+      toast.className = 'cinematch-toast';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add('visible');
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => {
+      toast.classList.remove('visible');
+    }, 3200);
+  }
+
+  // --- Review Submission ---
+  analyzeBtn.addEventListener('click', async () => {
+    if (!currentUser) {
+      resetAuthModal();
+      loginError.textContent = 'Please sign in to log your review.';
+      loginError.style.display = 'block';
+      loginModal.style.display = 'flex';
+      showToast('Please sign in to log your review.');
+      return;
+    }
+
+    const text = reviewText.value.trim();
+    if (!text && currentRating === 0) {
+      showToast('Please provide a rating or write a few words.');
+      return;
+    }
+
+    analyzeBtn.textContent = 'Analysing...';
+    analyzeBtn.disabled = true;
+
+    try {
+      const selectedSeason = (currentMediaType === 'series' && currentReviewScope !== 'whole' && seriesSeasonSelect)
+        ? parseInt(seriesSeasonSelect.value, 10)
+        : null;
+      const selectedEp = (currentMediaType === 'series' && currentReviewScope === 'episode' && seriesEpisodeSelect)
+        ? parseInt(seriesEpisodeSelect.value, 10)
+        : null;
+      const selectedEpOpt = (selectedEp && seriesEpisodeSelect)
+        ? seriesEpisodeSelect.options[seriesEpisodeSelect.selectedIndex]
+        : null;
+      const selectedEpTitle = selectedEpOpt ? (selectedEpOpt.getAttribute('data-title') || '') : '';
+
+      const wasUpdating = Boolean(currentReviewId);
+      const res = await fetch('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          review_id: currentReviewId,
+          review_text: text,
+          movie_id: currentMovieId,
+          rating: currentRating,
+          username: currentUser,
+          movie_title: modalTitle.textContent,
+          poster_url: modalPoster.src,
+          language: currentMovieLanguage || 'Unknown',
+          year: currentMovieYear,
+          release_date: currentReleaseDate,
+          genre: (modalGenre ? modalGenre.textContent : ''),
+          synopsis: (modalSynopsis ? modalSynopsis.textContent : ''),
+          media_type: currentMediaType,
+          review_scope: currentMediaType === 'series' ? currentReviewScope : 'whole',
+          season_num: selectedSeason,
+          episode_num: selectedEp,
+          episode_title: selectedEpTitle
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Could not log review.');
+        analyzeBtn.textContent = currentReviewId ? 'Update Review' : 'Analyse & Log Review';
+        return;
+      }
+      if (data.review_id) currentReviewId = data.review_id;
+      if (deleteReviewBtn) deleteReviewBtn.style.display = currentReviewId ? 'inline-block' : 'none';
+
+      sentimentResult.style.display = 'block';
+      sentimentLabel.textContent = `${data.sentiment.toUpperCase()}`;
+      sentimentTags.textContent = data.tone_tags ? data.tone_tags.join(', ') : '';
+      sentimentScoreBar.style.width = `${data.sentiment_score * 100}%`;
+      sentimentRecommendations.textContent = wasUpdating
+        ? 'Your review has been updated!'
+        : 'Your review has been successfully logged to your diary!';
+
+      // Render similar movie/series recommendations below the review
+      const modalSuggestions = document.getElementById('modalSuggestions');
+      const modalSuggestionsGrid = document.getElementById('modalSuggestionsGrid');
+      if (modalSuggestions && modalSuggestionsGrid) {
+        const recs = data.recommendations || [];
+        if (recs.length > 0) {
+          modalSuggestionsGrid.innerHTML = '';
+          recs.forEach(rec => {
+            const sCard = document.createElement('div');
+            sCard.className = 'modal-sugg-card';
+            sCard.innerHTML = `
+              <img class="modal-sugg-poster" src="${rec.poster_url || 'https://images.unsplash.com/photo-1542204165-65bf26472b9b?auto=format&fit=crop&q=80&w=300'}" alt="${rec.title}" onerror="this.src='https://images.unsplash.com/photo-1542204165-65bf26472b9b?auto=format&fit=crop&q=80&w=300'">
+              <div class="modal-sugg-title">${rec.title}</div>
+              <div class="modal-sugg-meta">${[rec.language, rec.year].filter(Boolean).join(' • ')}</div>
+            `;
+            sCard.addEventListener('click', () => openModal(rec));
+            modalSuggestionsGrid.appendChild(sCard);
+          });
+          modalSuggestions.style.display = 'block';
+        } else {
+          modalSuggestions.style.display = 'none';
+        }
+      }
+
+      analyzeBtn.textContent = '✓ Logged — Update Review';
+      fetchUserReviews(); // Refresh diary cards
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to log review. Please try again.');
+      analyzeBtn.textContent = currentReviewId ? 'Update Review' : 'Analyse & Log Review';
+    } finally {
+      analyzeBtn.disabled = false;
+    }
+  });
+
+  // --- Auth & Profile Management ---
+  function updateNavAvatar() {
+    if (!navAvatarWrap) return;
+    if (profileData.avatar_data) {
+      navAvatarWrap.innerHTML = `<img src="${profileData.avatar_data}" alt="${currentUser || ''}">`;
+    } else {
+      navAvatarWrap.textContent = (currentUser || '?').charAt(0).toUpperCase();
+    }
+  }
+
+  function updateAuthNavButton() {
+    if (currentUser) {
+      if (btnLoginNav) btnLoginNav.style.display = 'none';
+      if (btnProfileNav) {
+        btnProfileNav.style.display = 'inline-flex';
+        navProfileName.textContent = currentUser;
+        updateNavAvatar();
+      }
+    } else {
+      if (btnProfileNav) btnProfileNav.style.display = 'none';
+      if (btnLoginNav) {
+        btnLoginNav.style.display = 'inline-block';
+        btnLoginNav.textContent = 'Sign In';
+      }
+    }
+  }
+
+  function signOutUser() {
+    currentUser = null;
+    localStorage.removeItem('currentUser');
+    profileData = { username: '', email: '', avatar_data: '', top_movies: [], top_series: [], top_directors: [] };
+    updateAuthNavButton();
+    switchTab(tabHome, viewHome);
+    fetchHomeDiscoveries();
+    fetchUserReviews();
+    showToast('Signed out.');
+  }
+
+  btnLoginNav.addEventListener('click', (e) => {
+    e.preventDefault();
+    resetAuthModal();
+    loginModal.style.display = 'flex';
+  });
+
+  if (btnProfileNav) {
+    btnProfileNav.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!currentUser) {
+        resetAuthModal();
+        loginModal.style.display = 'flex';
+        return;
+      }
+      switchTab(btnProfileNav, viewProfile);
+      loadUserProfile();
+    });
+  }
+
+  const btnSignOutProfile = document.getElementById('btnSignOutProfile');
+  if (btnSignOutProfile) {
+    btnSignOutProfile.addEventListener('click', signOutUser);
+  }
+
+  // --- Profile Page Logic (Avatar, Username/Email, Top 5 Movies/Series/Directors) ---
+  const profileAvatarPreview = document.getElementById('profileAvatarPreview');
+  const avatarFileInput = document.getElementById('avatarFileInput');
+  const btnUploadAvatar = document.getElementById('btnUploadAvatar');
+  const profileUsernameInput = document.getElementById('profileUsernameInput');
+  const profileEmailInput = document.getElementById('profileEmailInput');
+  const saveProfileBtn = document.getElementById('saveProfileBtn');
+  const profileSaveStatus = document.getElementById('profileSaveStatus');
+
+  function renderProfileAvatar() {
+    if (!profileAvatarPreview) return;
+    if (profileData.avatar_data) {
+      profileAvatarPreview.innerHTML = `<img src="${profileData.avatar_data}" alt="Profile Picture">`;
+    } else {
+      const initial = (profileData.username || currentUser || '?').charAt(0).toUpperCase();
+      profileAvatarPreview.innerHTML = `<span id="profileAvatarInitial">${initial}</span>`;
+    }
+    updateNavAvatar();
+  }
+
+  if (btnUploadAvatar && avatarFileInput) {
+    btnUploadAvatar.addEventListener('click', () => avatarFileInput.click());
+    profileAvatarPreview.addEventListener('click', () => avatarFileInput.click());
+
+    avatarFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 300;
+          let w = img.width, h = img.height;
+          if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+          else if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          profileData.avatar_data = canvas.toDataURL('image/jpeg', 0.85);
+          renderProfileAvatar();
+          saveUserProfile(true);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  let dragState = { type: null, fromIndex: null };
+
+  function renderTopFiveGrid(items, gridId, counterId, type) {
+    const grid = document.getElementById(gridId);
+    const counter = document.getElementById(counterId);
+    if (!grid) return;
+    if (counter) counter.textContent = `${items.length} / 5 selected · Drag cards to reorder`;
+
+    grid.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const item = items[i];
+      if (!item) {
+        const empty = document.createElement('div');
+        empty.className = 'fav-slot-empty';
+        empty.innerHTML = `<span style="font-size:20px;opacity:0.5;">#${i + 1}</span><span>Empty slot</span>`;
+
+        empty.addEventListener('dragover', (e) => {
+          if (dragState.type !== type) return;
+          e.preventDefault();
+          empty.classList.add('drag-over');
+        });
+        empty.addEventListener('dragleave', () => empty.classList.remove('drag-over'));
+        empty.addEventListener('drop', (e) => {
+          e.preventDefault();
+          empty.classList.remove('drag-over');
+          if (dragState.type !== type || dragState.fromIndex === null) return;
+          const [moved] = items.splice(dragState.fromIndex, 1);
+          items.push(moved);
+          dragState = { type: null, fromIndex: null };
+          renderTopFiveGrid(items, gridId, counterId, type);
+          saveUserProfile(true);
+        });
+
+        grid.appendChild(empty);
+        continue;
+      }
+
+      const card = document.createElement('div');
+      card.className = 'fav-slot-card';
+      card.setAttribute('draggable', 'true');
+      const isDir = type === 'directors';
+      const titleText = isDir ? item.name : item.title;
+      const metaText = isDir
+        ? (item.known_for || 'Director')
+        : [item.language, item.year].filter(Boolean).join(' • ');
+
+      let mediaHtml = '';
+      if (isDir) {
+        if (item.photo_url) {
+          mediaHtml = `<img class="fav-slot-poster" src="${item.photo_url}" alt="${titleText}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="fav-slot-director-fallback" style="display:none;">${titleText.charAt(0).toUpperCase()}</div>`;
+        } else {
+          mediaHtml = `<div class="fav-slot-director-fallback">${titleText.charAt(0).toUpperCase()}</div>`;
+        }
+      } else {
+        mediaHtml = `<img class="fav-slot-poster" src="${item.poster_url || ''}" alt="${titleText}" onerror="this.src='https://images.unsplash.com/photo-1542204165-65bf26472b9b?auto=format&fit=crop&q=80&w=300'">`;
+      }
+
+      card.innerHTML = `
+        <span class="fav-slot-rank">#${i + 1}</span>
+        <button type="button" class="fav-slot-remove" title="Remove">&times;</button>
+        ${mediaHtml}
+        <div class="fav-slot-title">${titleText}</div>
+        <div class="fav-slot-meta">${metaText}</div>
+      `;
+
+      card.addEventListener('dragstart', (e) => {
+        if (e.target.closest('.fav-slot-remove')) {
+          e.preventDefault();
+          return;
+        }
+        dragState = { type, fromIndex: i };
+        card.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(i));
+      });
+
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+        grid.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+        dragState = { type: null, fromIndex: null };
+      });
+
+      card.addEventListener('dragover', (e) => {
+        if (dragState.type !== type || dragState.fromIndex === i) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        card.classList.add('drag-over');
+      });
+
+      card.addEventListener('dragleave', () => {
+        card.classList.remove('drag-over');
+      });
+
+      card.addEventListener('drop', (e) => {
+        e.preventDefault();
+        card.classList.remove('drag-over');
+        if (dragState.type !== type || dragState.fromIndex === null || dragState.fromIndex === i) return;
+        const [moved] = items.splice(dragState.fromIndex, 1);
+        items.splice(i, 0, moved);
+        dragState = { type: null, fromIndex: null };
+        renderTopFiveGrid(items, gridId, counterId, type);
+        saveUserProfile(true);
+      });
+
+      card.querySelector('.fav-slot-remove').addEventListener('click', (e) => {
+        e.stopPropagation();
+        items.splice(i, 1);
+        renderTopFiveGrid(items, gridId, counterId, type);
+        saveUserProfile(true);
+      });
+      grid.appendChild(card);
+    }
+  }
+
+  function setupFavSearch(inputId, dropdownId, apiEndpoint, listKey, gridId, counterId, type) {
+    const input = document.getElementById(inputId);
+    const dropdown = document.getElementById(dropdownId);
+    if (!input || !dropdown) return;
+
+    let timer = null;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if (q.length < 2) {
+        dropdown.style.display = 'none';
+        return;
+      }
+      timer = setTimeout(async () => {
+        try {
+          const res = await fetch(`${apiEndpoint}?q=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          const items = data.results || [];
+          if (!items.length) {
+            dropdown.innerHTML = '<div class="fav-dropdown-item"><div class="fav-dropdown-info"><div class="fav-dropdown-meta">No results found</div></div></div>';
+            dropdown.style.display = 'block';
+            return;
+          }
+          dropdown.innerHTML = '';
+          items.slice(0, 8).forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'fav-dropdown-item';
+            const isDir = type === 'directors';
+            const label = isDir ? item.name : item.title;
+            const sub = isDir
+              ? (item.known_for || 'Director')
+              : [item.language, item.genre, item.year].filter(Boolean).join(' • ');
+            const imgSrc = isDir ? item.photo_url : item.poster_url;
+            row.innerHTML = `
+              ${imgSrc ? `<img class="fav-dropdown-thumb ${isDir ? 'round' : ''}" src="${imgSrc}" alt="${label}" onerror="this.style.display='none'">` : ''}
+              <div class="fav-dropdown-info">
+                <div class="fav-dropdown-title">${label}</div>
+                <div class="fav-dropdown-meta">${sub}</div>
+              </div>
+            `;
+            row.addEventListener('click', () => {
+              const targetList = profileData[listKey];
+              if (targetList.length >= 5) {
+                showToast(`You already have 5 ${type}. Remove one first.`);
+                dropdown.style.display = 'none';
+                return;
+              }
+              if (targetList.some(x => String(x.id) === String(item.id) || (x.title || x.name) === label)) {
+                showToast(`${label} is already in your Top 5.`);
+                dropdown.style.display = 'none';
+                return;
+              }
+              targetList.push(item);
+              renderTopFiveGrid(targetList, gridId, counterId, type);
+              input.value = '';
+              dropdown.style.display = 'none';
+              saveUserProfile(true);
+            });
+            dropdown.appendChild(row);
+          });
+          dropdown.style.display = 'block';
+        } catch (err) {
+          console.error(err);
+        }
+      }, 280);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+        dropdown.style.display = 'none';
+      }
+    });
+  }
+
+  setupFavSearch('favMovieSearchInput', 'favMovieResults', '/api/search', 'top_movies', 'topMoviesGrid', 'topMoviesCounter', 'movies');
+  setupFavSearch('favSeriesSearchInput', 'favSeriesResults', '/api/search/series', 'top_series', 'topSeriesGrid', 'topSeriesCounter', 'series');
+  setupFavSearch('favDirectorSearchInput', 'favDirectorResults', '/api/search/directors', 'top_directors', 'topDirectorsGrid', 'topDirectorsCounter', 'directors');
+
+  async function loadUserProfile() {
+    if (!currentUser) return;
+    try {
+      const res = await fetch(`/api/profile?username=${encodeURIComponent(currentUser)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      profileData = {
+        username: data.username || currentUser,
+        email: data.email || '',
+        avatar_data: data.avatar_data || '',
+        top_movies: data.top_movies || [],
+        top_series: data.top_series || [],
+        top_directors: data.top_directors || []
+      };
+      if (profileUsernameInput) profileUsernameInput.value = profileData.username;
+      if (profileEmailInput) profileEmailInput.value = profileData.email;
+      renderProfileAvatar();
+      renderTopFiveGrid(profileData.top_movies, 'topMoviesGrid', 'topMoviesCounter', 'movies');
+      renderTopFiveGrid(profileData.top_series, 'topSeriesGrid', 'topSeriesCounter', 'series');
+      renderTopFiveGrid(profileData.top_directors, 'topDirectorsGrid', 'topDirectorsCounter', 'directors');
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  async function saveUserProfile(silent = false) {
+    if (!currentUser) return;
+    const newUsername = (profileUsernameInput ? profileUsernameInput.value.trim() : '') || currentUser;
+    const newEmail = (profileEmailInput ? profileEmailInput.value.trim() : '') || profileData.email;
+    if (!newUsername || !newEmail) {
+      if (!silent) showToast('Username and email cannot be empty.');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          current_username: currentUser,
+          username: newUsername,
+          email: newEmail,
+          avatar_data: profileData.avatar_data,
+          top_movies: profileData.top_movies,
+          top_series: profileData.top_series,
+          top_directors: profileData.top_directors
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        currentUser = data.username;
+        profileData.username = data.username;
+        profileData.email = data.email;
+        localStorage.setItem('currentUser', currentUser);
+        updateAuthNavButton();
+        if (profileSaveStatus) {
+          profileSaveStatus.textContent = '✓ Saved';
+          setTimeout(() => { profileSaveStatus.textContent = ''; }, 2500);
+        }
+        if (!silent) showToast('Profile saved!');
+      } else {
+        showToast(data.error || 'Failed to save profile.');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Server error saving profile.');
+    }
+  }
+
+  if (saveProfileBtn) {
+    saveProfileBtn.addEventListener('click', () => saveUserProfile(false));
+  }
+
+  closeLoginModal.addEventListener('click', () => loginModal.style.display = 'none');
+  loginModal.querySelector('.modal-backdrop').addEventListener('click', () => loginModal.style.display = 'none');
+
+  function resetAuthModal() {
+    authViewMain.style.display = 'block';
+    authViewForgot.style.display = 'none';
+    authViewReset.style.display = 'none';
+    loginError.style.display = 'none';
+    isRegistering = false;
+    authTitle.textContent = "Sign In";
+    emailInput.style.display = 'none';
+    submitAuthBtn.textContent = "Sign In";
+    authToggleText.textContent = "Need an account?";
+    linkToggleAuth.textContent = "Create one";
+    linkForgotPassword.style.display = 'block';
+  }
+
+  linkToggleAuth.addEventListener('click', (e) => {
+    e.preventDefault();
+    isRegistering = !isRegistering;
+    loginError.style.display = 'none';
+    if (isRegistering) {
+      authTitle.textContent = "Create Account";
+      emailInput.style.display = 'block';
+      submitAuthBtn.textContent = "Create Account";
+      authToggleText.textContent = "Already have an account?";
+      linkToggleAuth.textContent = "Sign In";
+      linkForgotPassword.style.display = 'none';
+    } else {
+      resetAuthModal();
+    }
+  });
+
+  linkForgotPassword.addEventListener('click', (e) => {
+    e.preventDefault();
+    authViewMain.style.display = 'none';
+    authViewForgot.style.display = 'block';
+  });
+
+  linkBackToLogin.addEventListener('click', (e) => {
+    e.preventDefault();
+    resetAuthModal();
+  });
+
+  submitAuthBtn.addEventListener('click', async () => {
+    const username = usernameInput.value.trim();
+    const password = passwordInput.value.trim();
+    const email = emailInput.value.trim();
+
+    if (!username || !password || (isRegistering && !email)) {
+      loginError.textContent = "Please complete all fields.";
+      loginError.style.display = 'block';
+      return;
+    }
+
+    const endpoint = isRegistering ? 'register' : 'login';
+    const payload = isRegistering ? { username, email, password } : { username, password };
+
+    submitAuthBtn.textContent = "Verifying...";
+    try {
+      const res = await fetch(`/api/user/${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        currentUser = data.username;
+        localStorage.setItem('currentUser', currentUser);
+        updateAuthNavButton();
+        loginModal.style.display = 'none';
+        fetchUserReviews();
+        loadUserProfile();
+      } else {
+        loginError.textContent = data.error || 'Authentication failed.';
+        loginError.style.display = 'block';
+      }
+    } catch (err) {
+      console.error(err);
+      loginError.textContent = 'Server communication error.';
+      loginError.style.display = 'block';
+    } finally {
+      submitAuthBtn.textContent = isRegistering ? "Create Account" : "Sign In";
+    }
+  });
+
+  submitForgotBtn.addEventListener('click', async () => {
+    const email = forgotEmailInput.value.trim();
+    if (!email) {
+      loginError.textContent = 'Please enter your email address.';
+      loginError.style.display = 'block';
+      return;
+    }
+    resetEmailTarget = email;
+    submitForgotBtn.textContent = 'Sending...';
+    try {
+      const res = await fetch('/api/user/forgot_password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const data = await res.json();
+      authViewForgot.style.display = 'none';
+      authViewReset.style.display = 'block';
+      loginError.textContent = data.message || 'Code sent — check your inbox.';
+      loginError.style.display = 'block';
+    } catch (err) {
+      loginError.textContent = 'Failed to send reset code.';
+      loginError.style.display = 'block';
+    } finally {
+      submitForgotBtn.textContent = 'Send Verification Code';
+    }
+  });
+
+  submitResetBtn.addEventListener('click', async () => {
+    const code = resetCodeInput.value.trim();
+    const newPassword = newPasswordInput.value.trim();
+    if (!code || !newPassword) {
+      loginError.textContent = 'Please enter the code and your new password.';
+      loginError.style.display = 'block';
+      return;
+    }
+    submitResetBtn.textContent = 'Updating...';
+    try {
+      const res = await fetch('/api/user/reset_password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmailTarget, code, new_password: newPassword })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        loginError.textContent = 'Password updated! Please sign in.';
+        loginError.style.display = 'block';
+        setTimeout(() => resetAuthModal(), 1500);
+      } else {
+        loginError.textContent = data.error || 'Invalid or expired code.';
+        loginError.style.display = 'block';
+      }
+    } catch (err) {
+      loginError.textContent = 'Server error. Please try again.';
+      loginError.style.display = 'block';
+    } finally {
+      submitResetBtn.textContent = 'Update Password';
+    }
+  });
+
+  // Initial Load
+  fetchUserReviews();
+  fetchHomeDiscoveries();
+  if (currentUser) loadUserProfile();
+});
