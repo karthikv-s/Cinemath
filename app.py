@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request, render_template
+from flask import Flask, jsonify, request, render_template, session
 from flask_cors import CORS
 import requests
 import sqlite3
@@ -52,7 +52,16 @@ def preprocess_text(text):
     return ' '.join(cleaned)
 
 app = Flask(__name__)
-CORS(app)
+app.secret_key = os.environ.get("SECRET_KEY") or "cinematch-dev-secret-change-in-prod"
+CORS(app, supports_credentials=True)
+
+DB_PATH = os.environ.get("DB_PATH", "database.db")
+
+def get_db():
+    db_dir = os.path.dirname(os.path.abspath(DB_PATH))
+    if db_dir and not os.path.exists(db_dir):
+        os.makedirs(db_dir, exist_ok=True)
+    return sqlite3.connect(DB_PATH, timeout=15)
 
 # Efficiency: Session reuse and Caching
 tmdb_session = requests.Session()
@@ -92,7 +101,7 @@ def load_ml_models():
 
 # Database setup
 def init_db():
-    conn = sqlite3.connect('database.db')
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     cursor = conn.cursor()
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS users (
@@ -306,7 +315,7 @@ def format_imdb_movie(row):
 def search_imdb_local(query, limit=12):
     """Prefix-search the local imdb_movies table. Returns formatted list."""
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         like_q = f"{query}%"
         # Primary: starts-with match on title
@@ -338,7 +347,7 @@ def search_imdb_local(query, limit=12):
 def recommend_imdb_local(genre, year=None, limit=12, exclude_imdb_id=None):
     """Return top-rated films of the same genre from local IMDb DB."""
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         params = [f'%{genre}%']
         year_clause = ''
@@ -375,6 +384,10 @@ def recommend_imdb_local(genre, year=None, limit=12, exclude_imdb_id=None):
 def index():
     return render_template("index.html")
 
+@app.route("/api/health", methods=["GET"])
+def health_check():
+    return jsonify({"status": "ok", "ml_loaded": sentiment_model is not None})
+
 # --- AUTH ENDPOINTS ---
 @app.route("/api/user/register", methods=["POST"])
 def register():
@@ -387,11 +400,12 @@ def register():
         
     hashed = generate_password_hash(password)
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         cursor.execute("INSERT INTO users (username, email, password) VALUES (?, ?, ?)", (username, email, hashed))
         conn.commit()
         conn.close()
+        session['username'] = username
         # Smooth auto-login
         return jsonify({"message": "User registered and logged in successfully", "username": username})
     except sqlite3.IntegrityError:
@@ -403,15 +417,21 @@ def login():
     username_or_email = data.get('username')
     password = data.get('password')
     
-    conn = sqlite3.connect('database.db')
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     cursor = conn.cursor()
     cursor.execute("SELECT id, password, username FROM users WHERE username = ? OR email = ?", (username_or_email, username_or_email))
     user = cursor.fetchone()
     conn.close()
     
     if user and check_password_hash(user[1], password):
+        session['username'] = user[2]
         return jsonify({"message": "Login successful", "username": user[2]})
     return jsonify({"error": "Invalid credentials"}), 401
+
+@app.route("/api/user/logout", methods=["POST"])
+def logout():
+    session.pop('username', None)
+    return jsonify({"message": "Logged out"})
 
 def send_reset_email(to_email, code):
     if not GMAIL_ADDRESS or not GMAIL_APP_PASSWORD:
@@ -443,7 +463,7 @@ def forgot_password():
     if not email:
         return jsonify({"error": "Email required"}), 400
         
-    conn = sqlite3.connect('database.db')
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     cursor = conn.cursor()
     cursor.execute("SELECT id FROM users WHERE email = ?", (email,))
     user = cursor.fetchone()
@@ -472,7 +492,7 @@ def reset_password():
     code = data.get('code')
     new_password = data.get('new_password')
     
-    conn = sqlite3.connect('database.db')
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     cursor = conn.cursor()
     cursor.execute("SELECT id, reset_code, reset_expiry FROM users WHERE email = ?", (email,))
     user = cursor.fetchone()
@@ -688,7 +708,7 @@ def get_ml_recommendations(movie_id, limit=4, mood_filter=None, source_meta=None
 def _get_user_saved_profile(username):
     """Fetch top_movies, top_series, top_directors JSON lists from user_profiles."""
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         cursor.execute(
             "SELECT top_movies, top_series, top_directors FROM user_profiles WHERE username = ?",
@@ -714,7 +734,7 @@ def build_user_taste_profile(username):
     """
     rows = []
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         cursor.execute('''
             SELECT movie_title, movie_id, rating, sentiment_score
@@ -754,7 +774,7 @@ def build_user_taste_profile(username):
 
         matched = False
         try:
-            conn = sqlite3.connect('database.db')
+            conn = sqlite3.connect(DB_PATH, timeout=15)
             cursor = conn.cursor()
             cursor.execute(
                 "SELECT genre FROM imdb_movies WHERE title LIKE ? COLLATE NOCASE LIMIT 1",
@@ -891,7 +911,7 @@ def get_smart_recommendations(username, limit=12):
         seen_ids = set()
         scored = []
         try:
-            conn = sqlite3.connect('database.db')
+            conn = sqlite3.connect(DB_PATH, timeout=15)
             cursor = conn.cursor()
             for genre in top_genres:
                 genre_weight = weights.get(genre, 0.5)
@@ -1002,7 +1022,7 @@ def get_smart_series_recommendations(username, limit=12):
         seen_ids = set()
         scored = []
         try:
-            conn = sqlite3.connect('database.db')
+            conn = sqlite3.connect(DB_PATH, timeout=15)
             cursor = conn.cursor()
             for genre in top_genres:
                 genre_weight = weights.get(genre, 0.5)
@@ -1084,7 +1104,7 @@ def get_recommendations():
 
     # ── Fallback: find user's best-rated movie and recommend similar ───────────
     if not movie_id and username:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         cursor.execute(
             "SELECT movie_id FROM reviews WHERE username = ? ORDER BY sentiment_score DESC LIMIT 1",
@@ -1108,7 +1128,7 @@ def get_recommendations():
 
         # Local IMDb fallback if TMDB is unreachable
         try:
-            conn = sqlite3.connect('database.db')
+            conn = sqlite3.connect(DB_PATH, timeout=15)
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT imdb_id, title, original_title, year, genre, rating, votes, poster_url
@@ -1210,7 +1230,7 @@ def submit_review():
             episode_num = data.get('episode_num')
             episode_title = data.get('episode_title') or ''
 
-            conn = sqlite3.connect('database.db')
+            conn = sqlite3.connect(DB_PATH, timeout=15)
             cursor = conn.cursor()
             if saved_review_id:
                 cursor.execute('''
@@ -1306,7 +1326,7 @@ def submit_review():
                 suggested_movies = recommend_imdb_local(genre_hint, limit=3, exclude_imdb_id=str(movie_id))
             else:
                 try:
-                    conn = sqlite3.connect('database.db')
+                    conn = sqlite3.connect(DB_PATH, timeout=15)
                     cursor = conn.cursor()
                     cursor.execute('''
                         SELECT imdb_id, title, original_title, year, genre, rating, votes, poster_url
@@ -1340,7 +1360,7 @@ def delete_review(review_id):
     if not username:
         return jsonify({"error": "username required"}), 400
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         cursor.execute("DELETE FROM reviews WHERE id = ? AND username = ?", (review_id, username))
         deleted = cursor.rowcount
@@ -1360,7 +1380,7 @@ def get_user_reviews():
         return jsonify({"results": []})
         
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         cursor.execute('''
             SELECT movie_id, movie_title, poster_url, rating, sentiment_score, review_text, sentiment_label,
@@ -1414,7 +1434,7 @@ def get_profile():
         return jsonify({"error": "username required"}), 400
 
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         cursor.execute("SELECT username, email FROM users WHERE username = ?", (username,))
         user_row = cursor.fetchone()
@@ -1458,7 +1478,7 @@ def update_profile():
     top_directors = data.get("top_directors")
 
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
 
         cursor.execute("SELECT id, email FROM users WHERE username = ?", (current_username,))
@@ -1562,7 +1582,7 @@ def search_series():
 
     # 2. Fall back to local imdb_series table
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         like_q = f"{query}%"
         cursor.execute('''
@@ -1644,7 +1664,7 @@ def get_series_details():
 
     # Local IMDb SQLite fallback (always available offline, 100% accurate counts)
     try:
-        conn = sqlite3.connect('database.db')
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         cursor = conn.cursor()
         if not imdb_id and title:
             if year and year.isdigit():
@@ -1757,7 +1777,7 @@ def search_directors():
     # 2. Supplement / fallback from local imdb_directors table
     if len(results) < 8:
         try:
-            conn = sqlite3.connect('database.db')
+            conn = sqlite3.connect(DB_PATH, timeout=15)
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT imdb_id, name, birth_year, known_for, photo_url

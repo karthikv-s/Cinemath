@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: cinematch
+    runtime: python
+    plan: starter
+    buildCommand: |
+      pip install -r requirements.txt
+      python -c "import nltk; nltk.download('stopwords'); nltk.download('wordnet'); nltk.download('omw-1.4')"
+      python train_model.py
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 120
+    healthCheckPath: /api/health
+    disk:
+      name: cinematch-data
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: FLASK_DEBUG
+        value: "false"
+      - key: DB_PATH
+        value: /var/data/database.db
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TMDB_API_KEY
+        sync: false
+      - key: GMAIL_ADDRESS
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
