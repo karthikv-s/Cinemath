@@ -43,7 +43,7 @@ def train_sentiment_model(sample_size=20000):
     
     # 1. Load Dataset
     print("\n[1/6] Loading IMDb 50K Movie Reviews Dataset...")
-    dataset = load_dataset("imdb")
+    dataset = load_dataset("stanfordnlp/imdb")
     df_train = pd.DataFrame(dataset['train'])
     df_test = pd.DataFrame(dataset['test'])
     df_all = pd.concat([df_train, df_test], ignore_index=True)
@@ -110,4 +110,6 @@ def train_sentiment_model(sample_size=20000):
     print("The NLP sentiment engine is ready for CineMatch!")
 
 if __name__ == "__main__":
-    train_sentiment_model(sample_size=None)
+    import os
+    env_sample = os.environ.get("TRAIN_SAMPLE_SIZE")
+    train_sentiment_model(sample_size=int(env_sample) if env_sample else None)
