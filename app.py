@@ -56,6 +56,76 @@ app.secret_key = os.environ.get("SECRET_KEY") or "cinematch-dev-secret-change-in
 CORS(app, supports_credentials=True)
 
 DB_PATH = os.environ.get("DB_PATH", "database.db")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+try:
+    import psycopg2
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg2.IntegrityError)
+except ImportError:
+    psycopg2 = None
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+
+
+class _PgCursorWrapper:
+    def __init__(self, cur):
+        self._cur = cur
+        self.lastrowid = None
+        self.rowcount = 0
+
+    def _translate(self, sql):
+        q = sql.replace("?", "%s")
+        if "COLLATE NOCASE" in q:
+            q = q.replace(" LIKE %s COLLATE NOCASE", " ILIKE %s")
+            q = q.replace("= %s COLLATE NOCASE", "ILIKE %s")
+            q = q.replace(" COLLATE NOCASE", "")
+        if "INSERT OR IGNORE INTO follows" in q:
+            q = q.replace("INSERT OR IGNORE INTO follows", "INSERT INTO follows") + " ON CONFLICT DO NOTHING"
+        return q
+
+    def execute(self, sql, params=None):
+        q = self._translate(sql)
+        is_review_insert = q.lstrip().upper().startswith("INSERT INTO REVIEWS") and "RETURNING" not in q.upper()
+        if is_review_insert:
+            q = q.rstrip().rstrip(";") + " RETURNING id"
+        self._cur.execute(q, params or ())
+        self.rowcount = self._cur.rowcount
+        if is_review_insert:
+            row = self._cur.fetchone()
+            self.lastrowid = row[0] if row else None
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+
+class _PgConnWrapper:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def cursor(self):
+        return _PgCursorWrapper(self._conn.cursor())
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
+def get_user_db():
+    """Return PostgreSQL connection if DATABASE_URL is set, otherwise SQLite."""
+    if DATABASE_URL and psycopg2 is not None:
+        return _PgConnWrapper(psycopg2.connect(DATABASE_URL))
+    db_dir = os.path.dirname(os.path.abspath(DB_PATH))
+    if db_dir and not os.path.exists(db_dir):
+        os.makedirs(db_dir, exist_ok=True)
+    return sqlite3.connect(DB_PATH, timeout=15)
+
 
 def get_db():
     db_dir = os.path.dirname(os.path.abspath(DB_PATH))
@@ -101,7 +171,63 @@ def load_ml_models():
 
 # Database setup
 def init_db():
-    conn = sqlite3.connect(DB_PATH, timeout=15)
+    if DATABASE_URL and psycopg2 is not None:
+        conn = get_user_db()
+        cursor = conn.cursor()
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                reset_code TEXT,
+                reset_expiry DOUBLE PRECISION
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS reviews (
+                id SERIAL PRIMARY KEY,
+                username TEXT NOT NULL,
+                movie_id TEXT NOT NULL,
+                movie_title TEXT NOT NULL,
+                poster_url TEXT,
+                rating DOUBLE PRECISION,
+                sentiment_score DOUBLE PRECISION,
+                review_text TEXT,
+                sentiment_label TEXT,
+                language TEXT DEFAULT 'English',
+                year TEXT DEFAULT '',
+                logged_date TEXT DEFAULT '',
+                media_type TEXT DEFAULT 'movie',
+                review_scope TEXT DEFAULT 'whole',
+                season_num INTEGER DEFAULT NULL,
+                episode_num INTEGER DEFAULT NULL,
+                episode_title TEXT DEFAULT ''
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS user_profiles (
+                id SERIAL PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                avatar_data TEXT DEFAULT '',
+                top_movies TEXT DEFAULT '[]',
+                top_series TEXT DEFAULT '[]',
+                top_directors TEXT DEFAULT '[]'
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS follows (
+                follower TEXT NOT NULL,
+                following TEXT NOT NULL,
+                created_at DOUBLE PRECISION DEFAULT EXTRACT(EPOCH FROM NOW()),
+                PRIMARY KEY (follower, following)
+            )
+        ''')
+        conn.commit()
+        conn.close()
+        return
+
+    conn = get_user_db()
     cursor = conn.cursor()
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS users (
@@ -395,7 +521,11 @@ def index(username=None):
 
 @app.route("/api/health", methods=["GET"])
 def health_check():
-    return jsonify({"status": "ok", "ml_loaded": sentiment_model is not None})
+    return jsonify({
+        "status": "ok",
+        "ml_loaded": sentiment_model is not None,
+        "db": "postgresql" if (DATABASE_URL and psycopg2 is not None) else "sqlite"
+    })
 
 # --- AUTH ENDPOINTS ---
 @app.route("/api/user/register", methods=["POST"])
@@ -409,7 +539,7 @@ def register():
         
     hashed = generate_password_hash(password)
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         cursor.execute("INSERT INTO users (username, email, password) VALUES (?, ?, ?)", (username, email, hashed))
         conn.commit()
@@ -417,7 +547,7 @@ def register():
         session['username'] = username
         # Smooth auto-login
         return jsonify({"message": "User registered and logged in successfully", "username": username})
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         return jsonify({"error": "Username or Email already exists"}), 400
 
 @app.route("/api/user/login", methods=["POST"])
@@ -426,7 +556,7 @@ def login():
     username_or_email = data.get('username')
     password = data.get('password')
     
-    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn = get_user_db()
     cursor = conn.cursor()
     cursor.execute("SELECT id, password, username FROM users WHERE username = ? OR email = ?", (username_or_email, username_or_email))
     user = cursor.fetchone()
@@ -472,7 +602,7 @@ def forgot_password():
     if not email:
         return jsonify({"error": "Email required"}), 400
         
-    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn = get_user_db()
     cursor = conn.cursor()
     cursor.execute("SELECT id FROM users WHERE email = ?", (email,))
     user = cursor.fetchone()
@@ -501,7 +631,7 @@ def reset_password():
     code = data.get('code')
     new_password = data.get('new_password')
     
-    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn = get_user_db()
     cursor = conn.cursor()
     cursor.execute("SELECT id, reset_code, reset_expiry FROM users WHERE email = ?", (email,))
     user = cursor.fetchone()
@@ -717,7 +847,7 @@ def get_ml_recommendations(movie_id, limit=4, mood_filter=None, source_meta=None
 def _get_user_saved_profile(username):
     """Fetch top_movies, top_series, top_directors JSON lists from user_profiles."""
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         cursor.execute(
             "SELECT top_movies, top_series, top_directors FROM user_profiles WHERE username = ?",
@@ -743,7 +873,7 @@ def build_user_taste_profile(username):
     """
     rows = []
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         cursor.execute('''
             SELECT movie_title, movie_id, rating, sentiment_score
@@ -1113,7 +1243,7 @@ def get_recommendations():
 
     # ── Fallback: find user's best-rated movie and recommend similar ───────────
     if not movie_id and username:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         cursor.execute(
             "SELECT movie_id FROM reviews WHERE username = ? ORDER BY sentiment_score DESC LIMIT 1",
@@ -1239,7 +1369,7 @@ def submit_review():
             episode_num = data.get('episode_num')
             episode_title = data.get('episode_title') or ''
 
-            conn = sqlite3.connect(DB_PATH, timeout=15)
+            conn = get_user_db()
             cursor = conn.cursor()
             if saved_review_id:
                 cursor.execute('''
@@ -1369,7 +1499,7 @@ def delete_review(review_id):
     if not username:
         return jsonify({"error": "username required"}), 400
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         cursor.execute("DELETE FROM reviews WHERE id = ? AND username = ?", (review_id, username))
         deleted = cursor.rowcount
@@ -1389,7 +1519,7 @@ def get_user_reviews():
         return jsonify({"results": []})
         
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         cursor.execute('''
             SELECT movie_id, movie_title, poster_url, rating, sentiment_score, review_text, sentiment_label,
@@ -1443,7 +1573,7 @@ def get_profile():
         return jsonify({"error": "username required"}), 400
 
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         cursor.execute("SELECT username, email FROM users WHERE username = ?", (username,))
         user_row = cursor.fetchone()
@@ -1491,7 +1621,7 @@ def update_profile():
     top_directors = data.get("top_directors")
 
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
 
         cursor.execute("SELECT id, email FROM users WHERE username = ?", (current_username,))
@@ -1834,7 +1964,7 @@ def search_users():
     query = (request.args.get("q") or "").strip().lstrip("@")
     current_user = (request.args.get("current_user") or "").strip()
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         if query:
             cursor.execute('''
@@ -1893,7 +2023,7 @@ def toggle_follow():
     if not follower or not following or follower == following:
         return jsonify({"error": "Invalid follow request"}), 400
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         exists = cursor.execute(
             "SELECT 1 FROM follows WHERE follower = ? AND following = ?", (follower, following)
@@ -1920,7 +2050,7 @@ def get_public_profile():
     if not username:
         return jsonify({"error": "username required"}), 400
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         u = cursor.execute("SELECT username FROM users WHERE username = ? COLLATE NOCASE", (username,)).fetchone()
         if not u:
@@ -1980,7 +2110,7 @@ def get_following_feed():
     if not username:
         return jsonify({"results": []})
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+        conn = get_user_db()
         cursor = conn.cursor()
         rows = cursor.execute('''
             SELECT r.username, COALESCE(p.avatar_data, ''), r.movie_id, r.movie_title, r.poster_url,
