@@ -156,6 +156,14 @@ def init_db():
             top_directors TEXT DEFAULT '[]'
         )
     ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS follows (
+            follower TEXT NOT NULL,
+            following TEXT NOT NULL,
+            created_at REAL DEFAULT (strftime('%s', 'now')),
+            PRIMARY KEY (follower, following)
+        )
+    ''')
     conn.commit()
     conn.close()
 
@@ -381,7 +389,8 @@ def recommend_imdb_local(genre, year=None, limit=12, exclude_imdb_id=None):
         return []
 
 @app.route("/")
-def index():
+@app.route("/u/<username>")
+def index(username=None):
     return render_template("index.html")
 
 @app.route("/api/health", methods=["GET"])
@@ -1447,6 +1456,8 @@ def get_profile():
             (username,)
         )
         prof_row = cursor.fetchone()
+        followers_count = cursor.execute("SELECT COUNT(*) FROM follows WHERE following = ?", (username,)).fetchone()[0]
+        following_count = cursor.execute("SELECT COUNT(*) FROM follows WHERE follower = ?", (username,)).fetchone()[0]
         conn.close()
 
         return jsonify({
@@ -1456,6 +1467,8 @@ def get_profile():
             "top_movies": json.loads(prof_row[1]) if prof_row and prof_row[1] else [],
             "top_series": json.loads(prof_row[2]) if prof_row and prof_row[2] else [],
             "top_directors": json.loads(prof_row[3]) if prof_row and prof_row[3] else [],
+            "followers_count": followers_count,
+            "following_count": following_count,
         })
     except Exception as e:
         print("Get Profile Error:", e)
@@ -1504,10 +1517,12 @@ def update_profile():
         # Update users table
         cursor.execute("UPDATE users SET username = ?, email = ? WHERE id = ?", (new_username, new_email, user_id))
 
-        # Cascade username change to reviews & profile
+        # Cascade username change to reviews, profile & follows
         if new_username != current_username:
             cursor.execute("UPDATE reviews SET username = ? WHERE username = ?", (new_username, current_username))
             cursor.execute("UPDATE user_profiles SET username = ? WHERE username = ?", (new_username, current_username))
+            cursor.execute("UPDATE follows SET follower = ? WHERE follower = ?", (new_username, current_username))
+            cursor.execute("UPDATE follows SET following = ? WHERE following = ?", (new_username, current_username))
 
         # Ensure profile row exists
         cursor.execute("SELECT avatar_data, top_movies, top_series, top_directors FROM user_profiles WHERE username = ?", (new_username,))
@@ -1810,6 +1825,191 @@ def search_directors():
             print("Directors local search error:", e)
 
     return jsonify({"results": results})
+
+
+# ── SOCIAL / COMMUNITY / PUBLIC PROFILE ENDPOINTS ────────────────────────────
+
+@app.route("/api/users/search", methods=["GET"])
+def search_users():
+    query = (request.args.get("q") or "").strip().lstrip("@")
+    current_user = (request.args.get("current_user") or "").strip()
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        cursor = conn.cursor()
+        if query:
+            cursor.execute('''
+                SELECT u.username, COALESCE(p.avatar_data, ''),
+                       (SELECT COUNT(*) FROM reviews r WHERE r.username = u.username) AS review_count,
+                       (SELECT COUNT(*) FROM follows f WHERE f.following = u.username) AS followers_count
+                FROM users u
+                LEFT JOIN user_profiles p ON p.username = u.username
+                WHERE u.username LIKE ? COLLATE NOCASE
+                ORDER BY review_count DESC, u.username ASC
+                LIMIT 20
+            ''', (f"%{query}%",))
+        else:
+            cursor.execute('''
+                SELECT u.username, COALESCE(p.avatar_data, ''),
+                       (SELECT COUNT(*) FROM reviews r WHERE r.username = u.username) AS review_count,
+                       (SELECT COUNT(*) FROM follows f WHERE f.following = u.username) AS followers_count
+                FROM users u
+                LEFT JOIN user_profiles p ON p.username = u.username
+                ORDER BY review_count DESC, u.id DESC
+                LIMIT 20
+            ''')
+        rows = cursor.fetchall()
+
+        following_set = set()
+        if current_user:
+            following_set = {
+                r[0] for r in cursor.execute(
+                    "SELECT following FROM follows WHERE follower = ?", (current_user,)
+                ).fetchall()
+            }
+        conn.close()
+
+        results = []
+        for uname, avatar, rev_cnt, fol_cnt in rows:
+            if current_user and uname == current_user:
+                continue
+            results.append({
+                "username": uname,
+                "avatar_data": avatar,
+                "review_count": rev_cnt,
+                "followers_count": fol_cnt,
+                "is_following": uname in following_set
+            })
+        return jsonify({"results": results})
+    except Exception as e:
+        print("User search error:", e)
+        return jsonify({"results": []})
+
+
+@app.route("/api/users/follow", methods=["POST"])
+def toggle_follow():
+    data = request.get_json(silent=True) or {}
+    follower = (data.get("follower") or "").strip()
+    following = (data.get("following") or "").strip()
+    if not follower or not following or follower == following:
+        return jsonify({"error": "Invalid follow request"}), 400
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        cursor = conn.cursor()
+        exists = cursor.execute(
+            "SELECT 1 FROM follows WHERE follower = ? AND following = ?", (follower, following)
+        ).fetchone()
+        if exists:
+            cursor.execute("DELETE FROM follows WHERE follower = ? AND following = ?", (follower, following))
+            is_following = False
+        else:
+            cursor.execute("INSERT OR IGNORE INTO follows (follower, following) VALUES (?, ?)", (follower, following))
+            is_following = True
+        conn.commit()
+        followers_count = cursor.execute("SELECT COUNT(*) FROM follows WHERE following = ?", (following,)).fetchone()[0]
+        conn.close()
+        return jsonify({"is_following": is_following, "followers_count": followers_count})
+    except Exception as e:
+        print("Toggle follow error:", e)
+        return jsonify({"error": "Failed to update follow"}), 500
+
+
+@app.route("/api/users/public", methods=["GET"])
+def get_public_profile():
+    username = (request.args.get("username") or "").strip().lstrip("@")
+    viewer = (request.args.get("viewer") or "").strip()
+    if not username:
+        return jsonify({"error": "username required"}), 400
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        cursor = conn.cursor()
+        u = cursor.execute("SELECT username FROM users WHERE username = ? COLLATE NOCASE", (username,)).fetchone()
+        if not u:
+            conn.close()
+            return jsonify({"error": "User not found"}), 404
+        exact_username = u[0]
+
+        prof = cursor.execute(
+            "SELECT avatar_data, top_movies, top_series, top_directors FROM user_profiles WHERE username = ?",
+            (exact_username,)
+        ).fetchone()
+        followers_count = cursor.execute("SELECT COUNT(*) FROM follows WHERE following = ?", (exact_username,)).fetchone()[0]
+        following_count = cursor.execute("SELECT COUNT(*) FROM follows WHERE follower = ?", (exact_username,)).fetchone()[0]
+        is_following = False
+        if viewer and viewer != exact_username:
+            is_following = bool(cursor.execute(
+                "SELECT 1 FROM follows WHERE follower = ? AND following = ?", (viewer, exact_username)
+            ).fetchone())
+
+        rev_rows = cursor.execute('''
+            SELECT movie_id, movie_title, poster_url, rating, sentiment_score, review_text, sentiment_label,
+                   language, year, logged_date, media_type, review_scope, season_num, episode_num, episode_title
+            FROM reviews WHERE username = ?
+            ORDER BY id DESC LIMIT 20
+        ''', (exact_username,)).fetchall()
+        conn.close()
+
+        reviews = [
+            {
+                "id": r[0], "title": r[1], "poster_url": r[2], "rating": r[3],
+                "sentiment_score": r[4], "review_text": r[5], "sentiment": r[6],
+                "language": r[7] or "English", "year": r[8] or "", "logged_date": r[9] or "Recent",
+                "media_type": r[10] or "movie", "review_scope": r[11] or "whole",
+                "season_num": r[12], "episode_num": r[13], "episode_title": r[14] or ""
+            }
+            for r in rev_rows
+        ]
+        return jsonify({
+            "username": exact_username,
+            "avatar_data": prof[0] if prof else "",
+            "top_movies": json.loads(prof[1]) if prof and prof[1] else [],
+            "top_series": json.loads(prof[2]) if prof and prof[2] else [],
+            "top_directors": json.loads(prof[3]) if prof and prof[3] else [],
+            "followers_count": followers_count,
+            "following_count": following_count,
+            "is_following": is_following,
+            "reviews": reviews
+        })
+    except Exception as e:
+        print("Public profile error:", e)
+        return jsonify({"error": "Failed to load public profile"}), 500
+
+
+@app.route("/api/feed", methods=["GET"])
+def get_following_feed():
+    username = (request.args.get("username") or "").strip()
+    if not username:
+        return jsonify({"results": []})
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+        cursor = conn.cursor()
+        rows = cursor.execute('''
+            SELECT r.username, COALESCE(p.avatar_data, ''), r.movie_id, r.movie_title, r.poster_url,
+                   r.rating, r.sentiment_score, r.review_text, r.sentiment_label, r.language,
+                   r.year, r.logged_date, r.media_type, r.review_scope, r.season_num, r.episode_num, r.episode_title
+            FROM reviews r
+            INNER JOIN follows f ON f.following = r.username
+            LEFT JOIN user_profiles p ON p.username = r.username
+            WHERE f.follower = ?
+            ORDER BY r.id DESC
+            LIMIT 30
+        ''', (username,)).fetchall()
+        conn.close()
+
+        results = [
+            {
+                "username": r[0], "avatar_data": r[1], "id": r[2], "title": r[3],
+                "poster_url": r[4], "rating": r[5], "sentiment_score": r[6],
+                "review_text": r[7], "sentiment": r[8], "language": r[9] or "English",
+                "year": r[10] or "", "logged_date": r[11] or "Recent",
+                "media_type": r[12] or "movie", "review_scope": r[13] or "whole",
+                "season_num": r[14], "episode_num": r[15], "episode_title": r[16] or ""
+            }
+            for r in rows
+        ]
+        return jsonify({"results": results})
+    except Exception as e:
+        print("Feed error:", e)
+        return jsonify({"results": []})
 
 
 if __name__ == "__main__":

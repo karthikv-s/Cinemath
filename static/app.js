@@ -3,10 +3,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabHome = document.getElementById('tabHome');
   const tabReviews = document.getElementById('tabReviews');
   const tabRecs = document.getElementById('tabRecs');
+  const tabCommunity = document.getElementById('tabCommunity');
 
   const viewHome = document.getElementById('viewHome');
   const viewReviews = document.getElementById('viewReviews');
   const viewRecs = document.getElementById('viewRecs');
+  const viewCommunity = document.getElementById('viewCommunity');
   const viewProfile = document.getElementById('viewProfile');
 
   const btnProfileNav = document.getElementById('btnProfileNav');
@@ -348,8 +350,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- Tab Navigation ---
   function switchTab(activeTab, activeView) {
-    [tabHome, tabReviews, tabRecs, btnProfileNav].forEach(t => { if (t) t.classList.remove('active'); });
-    [viewHome, viewReviews, viewRecs, viewProfile].forEach(v => { if (v) v.style.display = 'none'; });
+    [tabHome, tabReviews, tabRecs, tabCommunity, btnProfileNav].forEach(t => { if (t) t.classList.remove('active'); });
+    [viewHome, viewReviews, viewRecs, viewCommunity, viewProfile].forEach(v => { if (v) v.style.display = 'none'; });
     if (activeTab) activeTab.classList.add('active');
     if (activeView) activeView.style.display = 'block';
   }
@@ -371,6 +373,15 @@ document.addEventListener('DOMContentLoaded', () => {
     switchTab(tabRecs, viewRecs);
     fetchRecommendations();
   });
+
+  if (tabCommunity) {
+    tabCommunity.addEventListener('click', (e) => {
+      e.preventDefault();
+      switchTab(tabCommunity, viewCommunity);
+      loadCommunityUsers();
+      loadFriendsFeed();
+    });
+  }
 
   document.getElementById('logoLink').addEventListener('click', (e) => {
     e.preventDefault();
@@ -1339,6 +1350,9 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       if (profileUsernameInput) profileUsernameInput.value = profileData.username;
       if (profileEmailInput) profileEmailInput.value = profileData.email;
+      if (profileFollowStats) {
+        profileFollowStats.textContent = `${data.followers_count || 0} Followers · ${data.following_count || 0} Following`;
+      }
       renderProfileAvatar();
       renderTopFiveGrid(profileData.top_movies, 'topMoviesGrid', 'topMoviesCounter', 'movies');
       renderTopFiveGrid(profileData.top_series, 'topSeriesGrid', 'topSeriesCounter', 'series');
@@ -1542,8 +1556,266 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // --- Community, Follow & Public Profiles ---
+  const userSearchInput = document.getElementById('userSearchInput');
+  const userSearchBtn = document.getElementById('userSearchBtn');
+  const communityUsersGrid = document.getElementById('communityUsersGrid');
+  const friendsFeedGrid = document.getElementById('friendsFeedGrid');
+  const publicProfileModal = document.getElementById('publicProfileModal');
+  const closePublicProfileModal = document.getElementById('closePublicProfileModal');
+  const publicProfileContent = document.getElementById('publicProfileContent');
+  const profileFollowStats = document.getElementById('profileFollowStats');
+  const btnCopyMyLink = document.getElementById('btnCopyMyLink');
+
+  if (btnCopyMyLink) {
+    btnCopyMyLink.addEventListener('click', () => {
+      if (!currentUser) return;
+      const url = `${window.location.origin}/u/${encodeURIComponent(currentUser)}`;
+      navigator.clipboard.writeText(url).then(() => showToast('Profile link copied!')).catch(() => showToast(url));
+    });
+  }
+
+  if (closePublicProfileModal && publicProfileModal) {
+    closePublicProfileModal.addEventListener('click', () => publicProfileModal.style.display = 'none');
+    publicProfileModal.querySelector('.modal-backdrop').addEventListener('click', () => publicProfileModal.style.display = 'none');
+  }
+
+  async function toggleFollowUser(targetUsername, btnEl, onUpdated) {
+    if (!currentUser) {
+      resetAuthModal();
+      loginError.textContent = 'Please sign in to follow users.';
+      loginError.style.display = 'block';
+      loginModal.style.display = 'flex';
+      return;
+    }
+    try {
+      const res = await fetch('/api/users/follow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ follower: currentUser, following: targetUsername })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (btnEl) {
+          btnEl.classList.toggle('following', data.is_following);
+          btnEl.textContent = data.is_following ? 'Following' : 'Follow';
+        }
+        if (onUpdated) onUpdated(data);
+        loadFriendsFeed();
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Could not update follow status.');
+    }
+  }
+
+  async function loadCommunityUsers(query = '') {
+    if (!communityUsersGrid) return;
+    communityUsersGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1;">✦ Finding cinephiles…</p>';
+    try {
+      const res = await fetch(`/api/users/search?q=${encodeURIComponent(query)}&current_user=${encodeURIComponent(currentUser || '')}`);
+      const data = await res.json();
+      const users = data.results || [];
+      communityUsersGrid.innerHTML = '';
+      if (!users.length) {
+        communityUsersGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1;">No matching users found yet.</p>';
+        return;
+      }
+      users.forEach(u => {
+        const card = document.createElement('div');
+        card.className = 'user-card';
+        const avatarInner = u.avatar_data
+          ? `<img src="${u.avatar_data}" alt="@${u.username}">`
+          : u.username.charAt(0).toUpperCase();
+        card.innerHTML = `
+          <div class="user-card-avatar">${avatarInner}</div>
+          <div class="user-card-info">
+            <div class="user-card-name">@${u.username}</div>
+            <div class="user-card-stats">${u.review_count} review${u.review_count === 1 ? '' : 's'} · <span class="fol-cnt">${u.followers_count}</span> follower${u.followers_count === 1 ? '' : 's'}</div>
+          </div>
+          <button type="button" class="btn-follow ${u.is_following ? 'following' : ''}">${u.is_following ? 'Following' : 'Follow'}</button>
+        `;
+        card.querySelector('.user-card-avatar').addEventListener('click', () => openPublicProfile(u.username));
+        card.querySelector('.user-card-info').addEventListener('click', () => openPublicProfile(u.username));
+        const fBtn = card.querySelector('.btn-follow');
+        fBtn.addEventListener('click', () => {
+          toggleFollowUser(u.username, fBtn, (d) => {
+            const cntSpan = card.querySelector('.fol-cnt');
+            if (cntSpan) cntSpan.textContent = d.followers_count;
+          });
+        });
+        communityUsersGrid.appendChild(card);
+      });
+    } catch (err) {
+      console.error(err);
+      communityUsersGrid.innerHTML = '<p style="color:var(--accent-terracotta); grid-column:1/-1;">Unable to load users.</p>';
+    }
+  }
+
+  async function loadFriendsFeed() {
+    if (!friendsFeedGrid) return;
+    if (!currentUser) {
+      friendsFeedGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1;">Sign in and follow friends to see their latest reviews here.</p>';
+      return;
+    }
+    friendsFeedGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1;">✦ Loading friends activity…</p>';
+    try {
+      const res = await fetch(`/api/feed?username=${encodeURIComponent(currentUser)}`);
+      const data = await res.json();
+      const items = data.results || [];
+      friendsFeedGrid.innerHTML = '';
+      if (!items.length) {
+        friendsFeedGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1;">Follow other users above to see what they are watching and rating!</p>';
+        return;
+      }
+      items.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'film-card';
+        const coverInfo = getCoverStyle(item);
+        const rating = parseFloat(item.rating) || 0;
+        const avatarInner = item.avatar_data
+          ? `<img src="${item.avatar_data}" alt="@${item.username}">`
+          : item.username.charAt(0).toUpperCase();
+        card.innerHTML = `
+          <div class="feed-author-bar">
+            <span class="feed-author-avatar">${avatarInner}</span>
+            <span class="feed-author-name">@${item.username}</span>
+            <span style="margin-left:auto;font-size:11px;color:var(--text-subtle);">${item.logged_date || ''}</span>
+          </div>
+          <div class="card-cover" style="background: ${coverInfo.bg}; height: 300px;">
+            ${item.poster_url ? `<img class="cover-poster-img" src="${item.poster_url}" alt="${item.title}" onerror="this.style.display='none'">` : ''}
+            <div class="cover-poster-overlay"></div>
+            <div class="cover-lang-tag">${coverInfo.langTag}</div>
+            <div class="cover-bottom">${coverInfo.nativeHtml}</div>
+          </div>
+          <div class="card-details">
+            <div class="card-title-row">
+              <h3 class="card-film-title">${item.title}</h3>
+              <span class="card-year">${item.year || ''}</span>
+            </div>
+            <p class="card-review-snippet">${item.review_text || 'Rated this title.'}</p>
+            <div class="card-dotted-divider">
+              <div class="card-footer-row">
+                <span class="card-logged-date">${item.sentiment || ''}</span>
+                <span class="card-rating-number">★ ${rating} / 5</span>
+              </div>
+            </div>
+          </div>
+        `;
+        card.querySelector('.feed-author-bar').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openPublicProfile(item.username);
+        });
+        card.addEventListener('click', () => openModal(item));
+        friendsFeedGrid.appendChild(card);
+      });
+    } catch (err) {
+      console.error(err);
+      friendsFeedGrid.innerHTML = '<p style="color:var(--accent-terracotta); grid-column:1/-1;">Unable to load feed.</p>';
+    }
+  }
+
+  async function openPublicProfile(username) {
+    if (!publicProfileModal || !publicProfileContent) return;
+    publicProfileContent.innerHTML = '<p style="color:var(--text-muted); padding:20px 0;">✦ Loading profile…</p>';
+    publicProfileModal.style.display = 'flex';
+    try {
+      const res = await fetch(`/api/users/public?username=${encodeURIComponent(username)}&viewer=${encodeURIComponent(currentUser || '')}`);
+      if (!res.ok) {
+        publicProfileContent.innerHTML = `<p style="color:var(--accent-terracotta); padding:20px 0;">User @${username} not found.</p>`;
+        return;
+      }
+      const p = await res.json();
+      const avatarHtml = p.avatar_data
+        ? `<img src="${p.avatar_data}" alt="@${p.username}">`
+        : `<span>${p.username.charAt(0).toUpperCase()}</span>`;
+
+      const renderMiniList = (list, emptyText, isDir = false) => {
+        if (!list || !list.length) return `<p style="color:var(--text-muted);font-size:13px;">${emptyText}</p>`;
+        return `<div class="fav-five-grid">${list.map((it, idx) => {
+          const title = isDir ? it.name : it.title;
+          const img = isDir ? it.photo_url : it.poster_url;
+          return `
+            <div class="fav-slot-card">
+              <span class="fav-slot-rank">#${idx + 1}</span>
+              ${img ? `<img class="fav-slot-poster" style="height:150px;" src="${img}" alt="${title}" onerror="this.style.display='none'">` : `<div class="fav-slot-director-fallback" style="height:150px;">${title.charAt(0)}</div>`}
+              <div class="fav-slot-title">${title}</div>
+            </div>
+          `;
+        }).join('')}</div>`;
+      };
+
+      const isOwn = currentUser && currentUser.toLowerCase() === p.username.toLowerCase();
+      publicProfileContent.innerHTML = `
+        <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-bottom:18px;">
+          <div class="profile-avatar-circle" style="width:80px;height:80px;font-size:30px;cursor:default;">${avatarHtml}</div>
+          <div style="flex:1;min-width:180px;">
+            <h2 class="modal-film-title" style="margin-bottom:4px;">@${p.username}</h2>
+            <div style="font-size:13px;color:var(--text-muted);">
+              <strong id="pubFolCount">${p.followers_count}</strong> Followers · <strong>${p.following_count}</strong> Following · <strong>${p.reviews.length}</strong> Reviews
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;">
+            ${!isOwn ? `<button type="button" id="pubFollowBtn" class="btn-follow ${p.is_following ? 'following' : ''}">${p.is_following ? 'Following' : 'Follow'}</button>` : ''}
+            <button type="button" id="pubCopyLinkBtn" class="btn-secondary-outline">Copy Link</button>
+          </div>
+        </div>
+        <h3 class="pub-section-title">Top 5 Movies</h3>
+        ${renderMiniList(p.top_movies, 'No favourite movies added yet.')}
+        <h3 class="pub-section-title">Top 5 Web Series</h3>
+        ${renderMiniList(p.top_series, 'No favourite web series added yet.')}
+        <h3 class="pub-section-title">Top 5 Directors</h3>
+        ${renderMiniList(p.top_directors, 'No favourite directors added yet.', true)}
+        <h3 class="pub-section-title">Recent Reviews</h3>
+        ${p.reviews.length ? p.reviews.slice(0, 6).map(r => `
+          <div style="padding:10px 0;border-bottom:1px dotted var(--border-dotted);display:flex;justify-content:space-between;gap:12px;">
+            <div><strong>${r.title}</strong> <span style="color:var(--text-subtle);font-size:12px;">${r.year || ''}</span><div style="font-size:13px;color:var(--text-body);">${r.review_text || ''}</div></div>
+            <div style="font-weight:600;color:var(--accent-terracotta);white-space:nowrap;">★ ${r.rating} / 5</div>
+          </div>
+        `).join('') : '<p style="color:var(--text-muted);font-size:13px;">No reviews logged yet.</p>'}
+      `;
+
+      const pubFollowBtn = document.getElementById('pubFollowBtn');
+      if (pubFollowBtn) {
+        pubFollowBtn.addEventListener('click', () => {
+          toggleFollowUser(p.username, pubFollowBtn, (d) => {
+            const c = document.getElementById('pubFolCount');
+            if (c) c.textContent = d.followers_count;
+          });
+        });
+      }
+      const pubCopyBtn = document.getElementById('pubCopyLinkBtn');
+      if (pubCopyBtn) {
+        pubCopyBtn.addEventListener('click', () => {
+          const url = `${window.location.origin}/u/${encodeURIComponent(p.username)}`;
+          navigator.clipboard.writeText(url).then(() => showToast('Profile link copied!')).catch(() => showToast(url));
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      publicProfileContent.innerHTML = '<p style="color:var(--accent-terracotta);">Failed to load profile.</p>';
+    }
+  }
+
+  if (userSearchInput) {
+    let userSearchTimer = null;
+    userSearchInput.addEventListener('input', () => {
+      clearTimeout(userSearchTimer);
+      userSearchTimer = setTimeout(() => loadCommunityUsers(userSearchInput.value.trim()), 260);
+    });
+  }
+  if (userSearchBtn) {
+    userSearchBtn.addEventListener('click', () => loadCommunityUsers(userSearchInput ? userSearchInput.value.trim() : ''));
+  }
+
   // Initial Load
   fetchUserReviews();
   fetchHomeDiscoveries();
   if (currentUser) loadUserProfile();
+
+  // Handle shareable /u/<username> URL directly
+  const pathMatch = window.location.pathname.match(/^\/u\/([^/]+)/);
+  if (pathMatch && pathMatch[1]) {
+    openPublicProfile(decodeURIComponent(pathMatch[1]));
+  }
 });

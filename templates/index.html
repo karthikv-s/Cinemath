@@ -27,6 +27,7 @@
         <a href="#" class="active" id="tabHome">Home</a>
         <a href="#" id="tabReviews">My Reviews</a>
         <a href="#" id="tabRecs">Recommendations</a>
+        <a href="#" id="tabCommunity">Community</a>
         <button id="btnProfileNav" class="btn-profile-pill" style="display: none;">
           <span id="navAvatarWrap" class="nav-avatar-wrap"></span>
           <span id="navProfileName">Profile</span>
@@ -123,13 +124,48 @@
       </div>
     </div>
 
+    <!-- VIEW: Community (Find Users & Friends Feed) -->
+    <div id="viewCommunity" style="display: none;" class="view-community-section">
+      <div class="diary-header">
+        <div class="eyebrow">CINEPHILE NETWORK</div>
+        <div class="title-row">
+          <h1 class="diary-title">CineMatch <span class="italic-highlight">Community</span></h1>
+          <span class="logged-counter">Connect &amp; Follow</span>
+        </div>
+        <div class="header-divider"></div>
+      </div>
+
+      <div class="search-bar-container" style="margin: 0 0 32px 0; max-width: 560px;">
+        <input type="search" id="userSearchInput" class="search-input" placeholder="Search users by @username..." autocomplete="off">
+        <button id="userSearchBtn" class="search-btn" type="button">Find</button>
+      </div>
+
+      <div class="section-header">
+        <h2 class="section-title">Discover <span class="italic-highlight">People</span></h2>
+      </div>
+      <div id="communityUsersGrid" class="community-users-grid">
+        <!-- Populated by JS -->
+      </div>
+
+      <div class="section-header" style="margin-top: 48px;">
+        <h2 class="section-title">Friends <span class="italic-highlight">Activity Feed</span></h2>
+      </div>
+      <div id="friendsFeedGrid" class="editorial-grid">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
     <!-- VIEW: User Profile -->
     <div id="viewProfile" style="display: none;" class="view-profile-section">
       <div class="diary-header">
         <div class="eyebrow">PERSONAL CINEPHILE IDENTITY</div>
         <div class="title-row">
           <h1 class="diary-title">My <span class="italic-highlight">Profile</span></h1>
-          <button id="btnSignOutProfile" class="btn-outline-auth">Sign Out</button>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span id="profileFollowStats" class="logged-counter">0 Followers · 0 Following</span>
+            <button type="button" id="btnCopyMyLink" class="btn-secondary-outline">Copy Profile Link</button>
+            <button id="btnSignOutProfile" class="btn-outline-auth">Sign Out</button>
+          </div>
         </div>
         <div class="header-divider"></div>
       </div>
@@ -334,6 +370,15 @@
       </div>
 
       <p id="loginError" class="auth-error-msg" style="display: none;"></p>
+    </div>
+  </div>
+
+  <!-- Public User Profile Modal -->
+  <div id="publicProfileModal" class="editorial-modal" style="display: none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box" style="max-width: 920px;">
+      <button class="modal-close-btn" id="closePublicProfileModal">&times;</button>
+      <div id="publicProfileContent"></div>
     </div>
   </div>
 
