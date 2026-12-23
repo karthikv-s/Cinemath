@@ -1,0 +1,19 @@
+{
+  "name": "CineMatch — Film Diary & AI Recommendations",
+  "short_name": "CineMatch",
+  "description": "Your personal AI-powered film & web series diary, community, and recommendations.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121110",
+  "theme_color": "#b84c2f",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

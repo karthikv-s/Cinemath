@@ -2552,4 +2552,91 @@ document.addEventListener('DOMContentLoaded', () => {
     inboxModal.querySelector('.modal-backdrop').addEventListener('click', () => inboxModal.style.display = 'none');
   }
   if (currentUser) startNotifPolling();
+
+  // --- Service Worker & Background Web Push (Works even when browser is closed) ---
+  const btnEnablePush = document.getElementById('btnEnablePush');
+  let swRegistration = null;
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function updatePushButtonUI(subscribed) {
+    if (!btnEnablePush) return;
+    if (subscribed) {
+      btnEnablePush.textContent = '✓ Push Alerts On';
+      btnEnablePush.disabled = true;
+    } else {
+      btnEnablePush.textContent = 'Enable Push Alerts';
+      btnEnablePush.disabled = false;
+    }
+  }
+
+  async function subscribeToWebPush(askPermission = false) {
+    if (!currentUser || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    try {
+      if (!swRegistration) {
+        swRegistration = await navigator.serviceWorker.register('/sw.js');
+      }
+      if (Notification.permission === 'denied') return;
+      if (Notification.permission !== 'granted') {
+        if (!askPermission) return;
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          showToast('Notification permission declined.');
+          return;
+        }
+      }
+
+      let sub = await swRegistration.pushManager.getSubscription();
+      if (!sub) {
+        const keyRes = await fetch('/api/push/vapid-public-key');
+        const keyData = await keyRes.json();
+        if (!keyData.publicKey) return;
+        sub = await swRegistration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+        });
+      }
+
+      const saveRes = await fetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() })
+      });
+      if (saveRes.ok) {
+        updatePushButtonUI(true);
+        if (askPermission) showToast('Background push notifications enabled!');
+      }
+    } catch (err) {
+      console.error('Web Push error:', err);
+      if (askPermission) showToast('Could not enable push alerts on this browser.');
+    }
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      swRegistration = reg;
+      if (currentUser && Notification.permission === 'granted') {
+        subscribeToWebPush(false);
+      }
+    }).catch(console.error);
+
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'OPEN_CHAT' && event.data.sender) {
+        openChatModal(event.data.sender);
+      }
+    });
+  }
+
+  if (btnEnablePush) {
+    btnEnablePush.addEventListener('click', () => subscribeToWebPush(true));
+  }
 });

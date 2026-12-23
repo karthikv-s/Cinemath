@@ -6,7 +6,9 @@ import os
 import json
 import random
 import secrets
+import threading
 import time
+import base64
 import datetime
 import smtplib
 from email.mime.text import MIMEText
@@ -258,6 +260,20 @@ def init_db():
                 is_read INTEGER DEFAULT 0
             )
         ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS push_subscriptions (
+                id SERIAL PRIMARY KEY,
+                username TEXT NOT NULL,
+                endpoint TEXT UNIQUE NOT NULL,
+                subscription_json TEXT NOT NULL
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+        ''')
         conn.commit()
         conn.close()
         return
@@ -333,6 +349,20 @@ def init_db():
             body TEXT NOT NULL,
             created_at REAL DEFAULT (strftime('%s', 'now')),
             is_read INTEGER DEFAULT 0
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            endpoint TEXT UNIQUE NOT NULL,
+            subscription_json TEXT NOT NULL
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         )
     ''')
     conn.commit()
@@ -569,6 +599,11 @@ def index(username=None):
         else "CineMatch — Your personal AI-powered film diary. Log reviews, get sentiment analysis, and discover films tailored to your taste."
     )
     return render_template("index.html", og_title=og_title, og_desc=og_desc)
+
+
+@app.route("/sw.js")
+def service_worker():
+    return app.send_static_file("sw.js")
 
 @app.route("/api/health", methods=["GET"])
 def health_check():
@@ -1725,6 +1760,7 @@ def update_profile():
             cursor.execute("UPDATE follows SET following = ? WHERE following = ?", (new_username, current_username))
             cursor.execute("UPDATE messages SET sender = ? WHERE sender = ?", (new_username, current_username))
             cursor.execute("UPDATE messages SET recipient = ? WHERE recipient = ?", (new_username, current_username))
+            cursor.execute("UPDATE push_subscriptions SET username = ? WHERE username = ?", (new_username, current_username))
 
         # Ensure profile row exists
         cursor.execute("SELECT avatar_data, top_movies, top_series, top_directors FROM user_profiles WHERE username = ?", (new_username,))
@@ -2330,7 +2366,7 @@ def send_message():
         msg_id = cursor.lastrowid
         conn.commit()
         conn.close()
-        session['username'] = new_username
+        send_web_push_async(recipient, sender, body)
         return jsonify({
             "message": {"id": msg_id, "sender": sender, "recipient": recipient, "body": body, "created_at": now_ts}
         })
@@ -2395,6 +2431,151 @@ def poster_proxy():
     except Exception as e:
         print("Poster proxy error:", e)
     return jsonify({"error": "Failed to fetch poster"}), 502
+
+
+# ── WEB PUSH (BACKGROUND NOTIFICATIONS WHEN BROWSER IS CLOSED) ───────────────
+
+def get_or_create_vapid_keys():
+    """Return (public_key_b64, private_pem_str), persisting auto-generated keys in DB."""
+    env_pub = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+    env_priv = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+    if env_pub and env_priv:
+        return env_pub, env_priv
+
+    try:
+        conn = get_user_db()
+        cursor = conn.cursor()
+        pub_row = cursor.execute("SELECT value FROM app_settings WHERE key = ?", ("vapid_public_key",)).fetchone()
+        priv_row = cursor.execute("SELECT value FROM app_settings WHERE key = ?", ("vapid_private_key",)).fetchone()
+        if pub_row and priv_row:
+            conn.close()
+            return pub_row[0], priv_row[0]
+
+        from py_vapid import Vapid
+        from cryptography.hazmat.primitives import serialization
+        v = Vapid()
+        v.generate_keys()
+        raw_pub = v.public_key.public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint
+        )
+        pub_b64 = base64.urlsafe_b64encode(raw_pub).rstrip(b"=").decode("ascii")
+        priv_pem = v.private_pem().decode("utf-8")
+
+        for k, val in (("vapid_public_key", pub_b64), ("vapid_private_key", priv_pem)):
+            exists = cursor.execute("SELECT 1 FROM app_settings WHERE key = ?", (k,)).fetchone()
+            if exists:
+                cursor.execute("UPDATE app_settings SET value = ? WHERE key = ?", (val, k))
+            else:
+                cursor.execute("INSERT INTO app_settings (key, value) VALUES (?, ?)", (k, val))
+        conn.commit()
+        conn.close()
+        return pub_b64, priv_pem
+    except Exception as e:
+        print("VAPID key init error:", e)
+        return "", ""
+
+
+def send_web_push_async(recipient, sender, body):
+    def _worker():
+        try:
+            from pywebpush import webpush, WebPushException
+            pub_b64, priv_pem = get_or_create_vapid_keys()
+            if not pub_b64 or not priv_pem:
+                return
+            conn = get_user_db()
+            cursor = conn.cursor()
+            rows = cursor.execute(
+                "SELECT endpoint, subscription_json FROM push_subscriptions WHERE username = ?",
+                (recipient,)
+            ).fetchall()
+            conn.close()
+            if not rows:
+                return
+
+            payload = json.dumps({
+                "title": f"New message from @{sender}",
+                "body": body[:120],
+                "sender": sender,
+                "url": "/"
+            })
+            for endpoint, sub_json in rows:
+                try:
+                    webpush(
+                        subscription_info=json.loads(sub_json),
+                        data=payload,
+                        vapid_private_key=priv_pem,
+                        vapid_claims={"sub": "mailto:notifications@cinematch.app"}
+                    )
+                except WebPushException as ex:
+                    if ex.response is not None and ex.response.status_code in (404, 410):
+                        try:
+                            c2 = get_user_db()
+                            c2.cursor().execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
+                            c2.commit()
+                            c2.close()
+                        except Exception:
+                            pass
+                except Exception as ex:
+                    print("WebPush send error:", ex)
+        except Exception as e:
+            print("WebPush worker error:", e)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+@app.route("/api/push/vapid-public-key", methods=["GET"])
+def push_vapid_public_key():
+    pub_b64, _ = get_or_create_vapid_keys()
+    return jsonify({"publicKey": pub_b64})
+
+
+@app.route("/api/push/subscribe", methods=["POST"])
+def push_subscribe():
+    username = require_auth_user()
+    if not username:
+        return jsonify({"error": "Authentication required"}), 401
+    data = request.get_json(silent=True) or {}
+    sub = data.get("subscription")
+    if not sub or not sub.get("endpoint"):
+        return jsonify({"error": "Invalid push subscription"}), 400
+    endpoint = sub["endpoint"]
+    sub_json = json.dumps(sub)
+    try:
+        conn = get_user_db()
+        cursor = conn.cursor()
+        exists = cursor.execute("SELECT 1 FROM push_subscriptions WHERE endpoint = ?", (endpoint,)).fetchone()
+        if exists:
+            cursor.execute(
+                "UPDATE push_subscriptions SET username = ?, subscription_json = ? WHERE endpoint = ?",
+                (username, sub_json, endpoint)
+            )
+        else:
+            cursor.execute(
+                "INSERT INTO push_subscriptions (username, endpoint, subscription_json) VALUES (?, ?, ?)",
+                (username, endpoint, sub_json)
+            )
+        conn.commit()
+        conn.close()
+        return jsonify({"message": "Subscribed to push notifications"})
+    except Exception as e:
+        print("Push subscribe error:", e)
+        return jsonify({"error": "Failed to subscribe"}), 500
+
+
+@app.route("/api/push/unsubscribe", methods=["POST"])
+def push_unsubscribe():
+    data = request.get_json(silent=True) or {}
+    endpoint = data.get("endpoint")
+    if endpoint:
+        try:
+            conn = get_user_db()
+            conn.cursor().execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+    return jsonify({"message": "Unsubscribed"})
 
 
 if __name__ == "__main__":
