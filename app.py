@@ -5,6 +5,7 @@ import sqlite3
 import os
 import json
 import random
+import secrets
 import time
 import datetime
 import smtplib
@@ -52,8 +53,29 @@ def preprocess_text(text):
     return ' '.join(cleaned)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY") or "cinematch-dev-secret-change-in-prod"
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["PERMANENT_SESSION_LIFETIME"] = datetime.timedelta(days=30)
 CORS(app, supports_credentials=True)
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+def require_auth_user(expected_username=None):
+    """Return the authenticated session username, or None if missing/mismatched."""
+    sess_user = session.get("username")
+    if not sess_user:
+        return None
+    if expected_username and sess_user != expected_username:
+        return None
+    return sess_user
 
 DB_PATH = os.environ.get("DB_PATH", "database.db")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
@@ -559,12 +581,14 @@ def health_check():
 # --- AUTH ENDPOINTS ---
 @app.route("/api/user/register", methods=["POST"])
 def register():
-    data = request.json
-    username = data.get('username')
-    email = data.get('email')
-    password = data.get('password')
+    data = request.get_json(silent=True) or {}
+    username = (data.get('username') or '').strip()
+    email = (data.get('email') or '').strip()
+    password = data.get('password') or ''
     if not username or not email or not password:
         return jsonify({"error": "Missing fields"}), 400
+    if len(password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters"}), 400
         
     hashed = generate_password_hash(password)
     try:
@@ -573,6 +597,7 @@ def register():
         cursor.execute("INSERT INTO users (username, email, password) VALUES (?, ?, ?)", (username, email, hashed))
         conn.commit()
         conn.close()
+        session.permanent = True
         session['username'] = username
         # Smooth auto-login
         return jsonify({"message": "User registered and logged in successfully", "username": username})
@@ -581,9 +606,9 @@ def register():
 
 @app.route("/api/user/login", methods=["POST"])
 def login():
-    data = request.json
-    username_or_email = data.get('username')
-    password = data.get('password')
+    data = request.get_json(silent=True) or {}
+    username_or_email = (data.get('username') or '').strip()
+    password = data.get('password') or ''
     
     conn = get_user_db()
     cursor = conn.cursor()
@@ -592,9 +617,14 @@ def login():
     conn.close()
     
     if user and check_password_hash(user[1], password):
+        session.permanent = True
         session['username'] = user[2]
         return jsonify({"message": "Login successful", "username": user[2]})
     return jsonify({"error": "Invalid credentials"}), 401
+
+@app.route("/api/user/me", methods=["GET"])
+def get_current_user():
+    return jsonify({"username": session.get("username")})
 
 @app.route("/api/user/logout", methods=["POST"])
 def logout():
@@ -603,7 +633,8 @@ def logout():
 
 def send_reset_email(to_email, code):
     if not GMAIL_ADDRESS or not GMAIL_APP_PASSWORD:
-        print(f"\n[SIMULATED EMAIL] To: {to_email} | Reset Code: {code}\n")
+        if os.environ.get("FLASK_DEBUG", "false").lower() == "true":
+            print(f"\n[DEV RESET CODE] To: {to_email} | Code: {code}\n")
         return True
         
     msg = MIMEMultipart()
@@ -637,9 +668,10 @@ def forgot_password():
     user = cursor.fetchone()
     
     if user:
-        code = str(random.randint(100000, 999999))
+        code = str(secrets.randbelow(900000) + 100000)
+        hashed_code = generate_password_hash(code)
         expiry = time.time() + 600 # 10 minutes
-        cursor.execute("UPDATE users SET reset_code = ?, reset_expiry = ? WHERE id = ?", (code, expiry, user[0]))
+        cursor.execute("UPDATE users SET reset_code = ?, reset_expiry = ? WHERE id = ?", (hashed_code, expiry, user[0]))
         conn.commit()
         
         if send_reset_email(email, code):
@@ -655,17 +687,19 @@ def forgot_password():
 
 @app.route("/api/user/reset_password", methods=["POST"])
 def reset_password():
-    data = request.json
-    email = data.get('email')
-    code = data.get('code')
-    new_password = data.get('new_password')
+    data = request.get_json(silent=True) or {}
+    email = (data.get('email') or '').strip()
+    code = (data.get('code') or '').strip()
+    new_password = data.get('new_password') or ''
+    if len(new_password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters"}), 400
     
     conn = get_user_db()
     cursor = conn.cursor()
     cursor.execute("SELECT id, reset_code, reset_expiry FROM users WHERE email = ?", (email,))
     user = cursor.fetchone()
     
-    if user and user[1] == code:
+    if user and user[1] and check_password_hash(user[1], code):
         if time.time() > user[2]:
             conn.close()
             return jsonify({"error": "Reset code expired"}), 400
@@ -674,6 +708,7 @@ def reset_password():
         cursor.execute("UPDATE users SET password = ?, reset_code = NULL, reset_expiry = NULL WHERE id = ?", (hashed, user[0]))
         conn.commit()
         conn.close()
+        session['username'] = new_username
         return jsonify({"message": "Password reset successful"})
         
     conn.close()
@@ -1318,10 +1353,12 @@ def get_recommendations():
 
 @app.route("/api/review", methods=["POST"])
 def submit_review():
-    data = request.json
-    review_text = data.get("review_text", "").lower()
-    rating = float(data.get("rating", 0)) 
-    username = data.get("username")
+    data = request.get_json(silent=True) or {}
+    review_text = (data.get("review_text") or "").lower()
+    rating = float(data.get("rating", 0))
+    username = require_auth_user(data.get("username"))
+    if not username:
+        return jsonify({"error": "Authentication required. Please sign in again."}), 401
     movie_id = data.get("movie_id")
     movie_title = data.get("movie_title", "Unknown")
     poster_url = data.get("poster_url", "")
@@ -1524,9 +1561,10 @@ def submit_review():
 @app.route("/api/review/<int:review_id>", methods=["DELETE", "POST"])
 def delete_review(review_id):
     body = request.get_json(silent=True) or {}
-    username = (request.args.get("username") or body.get("username") or "").strip()
+    req_user = (request.args.get("username") or body.get("username") or "").strip()
+    username = require_auth_user(req_user)
     if not username:
-        return jsonify({"error": "username required"}), 400
+        return jsonify({"error": "Authentication required"}), 401
     try:
         conn = get_user_db()
         cursor = conn.cursor()
@@ -1597,9 +1635,10 @@ def get_user_reviews():
 
 @app.route("/api/profile", methods=["GET"])
 def get_profile():
-    username = request.args.get("username", "").strip()
+    req_user = request.args.get("username", "").strip()
+    username = require_auth_user(req_user)
     if not username:
-        return jsonify({"error": "username required"}), 400
+        return jsonify({"error": "Authentication required"}), 401
 
     try:
         conn = get_user_db()
@@ -1636,8 +1675,10 @@ def get_profile():
 
 @app.route("/api/profile", methods=["POST"])
 def update_profile():
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     current_username = (data.get("current_username") or "").strip()
+    if not require_auth_user(current_username):
+        return jsonify({"error": "Authentication required"}), 401
     new_username = (data.get("username") or current_username).strip()
     new_email = (data.get("email") or "").strip()
 
@@ -1711,6 +1752,7 @@ def update_profile():
 
         conn.commit()
         conn.close()
+        session['username'] = new_username
         return jsonify({
             "message": "Profile updated",
             "username": new_username,
@@ -2049,9 +2091,11 @@ def search_users():
 @app.route("/api/users/follow", methods=["POST"])
 def toggle_follow():
     data = request.get_json(silent=True) or {}
-    follower = (data.get("follower") or "").strip()
+    follower = require_auth_user((data.get("follower") or "").strip())
     following = (data.get("following") or "").strip()
-    if not follower or not following or follower == following:
+    if not follower:
+        return jsonify({"error": "Authentication required"}), 401
+    if not following or follower == following:
         return jsonify({"error": "Invalid follow request"}), 400
     try:
         conn = get_user_db()
@@ -2231,9 +2275,11 @@ def get_user_connections():
 
 @app.route("/api/messages", methods=["GET"])
 def get_messages():
-    user1 = (request.args.get("user1") or "").strip()
+    user1 = require_auth_user((request.args.get("user1") or "").strip())
     user2 = (request.args.get("user2") or "").strip()
-    if not user1 or not user2:
+    if not user1:
+        return jsonify({"error": "Authentication required"}), 401
+    if not user2:
         return jsonify({"messages": []})
     try:
         conn = get_user_db()
@@ -2266,11 +2312,13 @@ def get_messages():
 @app.route("/api/messages", methods=["POST"])
 def send_message():
     data = request.get_json(silent=True) or {}
-    sender = (data.get("sender") or "").strip()
+    sender = require_auth_user((data.get("sender") or "").strip())
     recipient = (data.get("recipient") or "").strip()
     body = (data.get("body") or "").strip()
-    if not sender or not recipient or not body or sender == recipient:
-        return jsonify({"error": "Valid sender, recipient, and message body required"}), 400
+    if not sender:
+        return jsonify({"error": "Authentication required"}), 401
+    if not recipient or not body or sender == recipient:
+        return jsonify({"error": "Valid recipient and message body required"}), 400
     try:
         now_ts = time.time()
         conn = get_user_db()
@@ -2282,6 +2330,7 @@ def send_message():
         msg_id = cursor.lastrowid
         conn.commit()
         conn.close()
+        session['username'] = new_username
         return jsonify({
             "message": {"id": msg_id, "sender": sender, "recipient": recipient, "body": body, "created_at": now_ts}
         })

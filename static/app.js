@@ -1059,7 +1059,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function signOutUser() {
+  async function signOutUser() {
+    try { await fetch('/api/user/logout', { method: 'POST' }); } catch (_) {}
     currentUser = null;
     localStorage.removeItem('currentUser');
     profileData = { username: '', email: '', avatar_data: '', top_movies: [], top_series: [], top_directors: [] };
@@ -2072,10 +2073,27 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Initial Load
-  fetchUserReviews();
-  fetchHomeDiscoveries();
-  if (currentUser) loadUserProfile();
+  // Initial Load — verify server session matches localStorage
+  async function initSessionAndLoad() {
+    try {
+      const res = await fetch('/api/user/me');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.username) {
+          currentUser = data.username;
+          localStorage.setItem('currentUser', currentUser);
+        } else if (currentUser) {
+          currentUser = null;
+          localStorage.removeItem('currentUser');
+        }
+        updateAuthNavButton();
+      }
+    } catch (_) {}
+    fetchUserReviews();
+    fetchHomeDiscoveries();
+    if (currentUser) loadUserProfile();
+  }
+  initSessionAndLoad();
 
   // Handle shareable /u/<username> URL directly
   const pathMatch = window.location.pathname.match(/^\/u\/([^/]+)/);
