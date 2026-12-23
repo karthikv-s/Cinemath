@@ -1803,7 +1803,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return `
             <div class="fav-slot-card">
               <span class="fav-slot-rank">#${idx + 1}</span>
-              ${img ? `<img class="fav-slot-poster" style="height:150px;" src="${img}" alt="${title}" onerror="this.style.display='none'">` : `<div class="fav-slot-director-fallback" style="height:150px;">${title.charAt(0)}</div>`}
+              ${img ? `<img class="fav-slot-poster" src="${img}" alt="${title}" onerror="this.style.display='none'">` : `<div class="fav-slot-director-fallback">${title.charAt(0)}</div>`}
               <div class="fav-slot-title">${title}</div>
             </div>
           `;

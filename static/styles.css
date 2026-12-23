@@ -1479,19 +1479,19 @@ body {
 /* 5-Slot Grid */
 .fav-five-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
 }
 
 @media (max-width: 1024px) {
   .fav-five-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 600px) {
   .fav-five-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1557,10 +1557,11 @@ body {
 
 .fav-slot-poster {
   width: 100%;
-  height: 210px;
+  aspect-ratio: 2 / 3;
+  height: auto;
   border-radius: 2px;
   object-fit: cover;
-  object-position: center top;
+  object-position: center;
   background: linear-gradient(135deg, #3d5068, #182230);
   display: block;
   margin-bottom: 8px;
@@ -1568,7 +1569,8 @@ body {
 
 .fav-slot-director-fallback {
   width: 100%;
-  height: 210px;
+  aspect-ratio: 2 / 3;
+  height: auto;
   border-radius: 2px;
   background: linear-gradient(135deg, #57784d 0%, #1e2c1e 100%);
   color: #ffffff;
@@ -2306,13 +2308,8 @@ html, body {
 
 @media (max-width: 480px) {
   .fav-five-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-
-  .fav-slot-poster,
-  .fav-slot-director-fallback {
-    height: 165px;
   }
 
   .fav-slot-empty {
