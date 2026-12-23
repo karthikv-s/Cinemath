@@ -2176,8 +2176,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const storyPreviewImg = document.getElementById('storyPreviewImg');
   const btnNativeShareStory = document.getElementById('btnNativeShareStory');
   const btnDownloadStory = document.getElementById('btnDownloadStory');
+  const btnCopyStoryProfileLink = document.getElementById('btnCopyStoryProfileLink');
+  const storyShareHint = document.getElementById('storyShareHint');
   let latestStoryBlob = null;
   let latestStoryFilename = 'cinematch-story.png';
+
+  function getMyProfileShareUrl() {
+    if (!currentUser) return window.location.origin;
+    return `${window.location.origin}/u/${encodeURIComponent(currentUser)}`;
+  }
 
   if (closeStoryShareModal && storyShareModal) {
     closeStoryShareModal.addEventListener('click', () => storyShareModal.style.display = 'none');
@@ -2336,10 +2343,20 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // 7. Footer Branding + @username
+    // 7. Footer Branding + @username + profile link
+    const profileUrlDisplay = currentUser ? `${window.location.host}/u/${currentUser}` : window.location.host;
     ctx.fillStyle = '#aba498';
     ctx.font = '600 28px Inter, sans-serif';
-    ctx.fillText(`Logged by @${currentUser || 'cinephile'}  •  CineMatch`, W / 2, H - 95);
+    ctx.fillText(`Logged by @${currentUser || 'cinephile'}  •  CineMatch`, W / 2, H - 125);
+    ctx.fillStyle = '#d96446';
+    ctx.font = '600 23px Inter, sans-serif';
+    ctx.fillText(profileUrlDisplay, W / 2, H - 82);
+
+    if (storyShareHint) {
+      storyShareHint.textContent = currentUser
+        ? `Link included: ${getMyProfileShareUrl()} (paste into IG Link Sticker or WhatsApp caption)`
+        : '';
+    }
 
     canvas.toBlob((blob) => {
       latestStoryBlob = blob;
@@ -2364,30 +2381,45 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (btnCopyStoryProfileLink) {
+    btnCopyStoryProfileLink.addEventListener('click', () => {
+      const url = getMyProfileShareUrl();
+      navigator.clipboard.writeText(url)
+        .then(() => showToast('Profile link copied — paste it in your IG Story Link Sticker!'))
+        .catch(() => showToast(url));
+    });
+  }
+
   if (btnNativeShareStory) {
     btnNativeShareStory.addEventListener('click', async () => {
       if (!latestStoryBlob) return;
+      const profileUrl = getMyProfileShareUrl();
+      try { await navigator.clipboard.writeText(profileUrl); } catch (_) {}
+
       const file = new File([latestStoryBlob], latestStoryFilename, { type: 'image/png' });
+      const titleText = modalTitle ? modalTitle.textContent : 'CineMatch Review';
+      const shareCaption = `Just rated ${titleText} ${currentRating}/5 on CineMatch! View my profile: ${profileUrl}`;
+
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
             files: [file],
-            title: modalTitle ? modalTitle.textContent : 'CineMatch Review',
-            text: `My CineMatch review for ${modalTitle ? modalTitle.textContent : ''}`
+            title: titleText,
+            text: shareCaption,
+            url: profileUrl
           });
           return;
         } catch (err) {
           if (err.name === 'AbortError') return;
         }
       }
-      // Desktop fallback: download PNG + open WhatsApp share text
+      // Desktop fallback: download PNG + open WhatsApp with clickable profile link
       const a = document.createElement('a');
       a.href = URL.createObjectURL(latestStoryBlob);
       a.download = latestStoryFilename;
       a.click();
-      const shareText = `Just rated ${modalTitle ? modalTitle.textContent : ''} ${currentRating}/5 on CineMatch!`;
-      window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
-      showToast('Image downloaded — attach it to your IG Story or WhatsApp Status!');
+      window.open(`https://wa.me/?text=${encodeURIComponent(shareCaption)}`, '_blank');
+      showToast('Story PNG downloaded & profile link copied for IG Sticker!');
     });
   }
 });

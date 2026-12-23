@@ -540,7 +540,13 @@ def recommend_imdb_local(genre, year=None, limit=12, exclude_imdb_id=None):
 @app.route("/")
 @app.route("/u/<username>")
 def index(username=None):
-    return render_template("index.html")
+    og_title = f"@{username} on CineMatch" if username else "CineMatch — Your Film Diary & AI Recommendations"
+    og_desc = (
+        f"Check out @{username}'s Top 5 Movies, Web Series, Directors & film reviews on CineMatch."
+        if username
+        else "CineMatch — Your personal AI-powered film diary. Log reviews, get sentiment analysis, and discover films tailored to your taste."
+    )
+    return render_template("index.html", og_title=og_title, og_desc=og_desc)
 
 @app.route("/api/health", methods=["GET"])
 def health_check():
