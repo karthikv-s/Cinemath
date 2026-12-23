@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request, render_template, session
+from flask import Flask, jsonify, request, render_template, session, Response
 from flask_cors import CORS
 import requests
 import sqlite3
@@ -2282,6 +2282,23 @@ def send_message():
     except Exception as e:
         print("Send message error:", e)
         return jsonify({"error": "Failed to send message"}), 500
+
+
+@app.route("/api/poster-proxy", methods=["GET"])
+def poster_proxy():
+    """Proxy TMDB/Unsplash poster images with same-origin headers for HTML5 Canvas story card export."""
+    url = (request.args.get("url") or "").strip()
+    allowed_prefixes = ("https://image.tmdb.org/", "https://images.unsplash.com/")
+    if not url.startswith(allowed_prefixes):
+        return jsonify({"error": "Invalid poster URL"}), 400
+    try:
+        r = tmdb_session.get(url, timeout=10)
+        if r.status_code == 200:
+            content_type = r.headers.get("Content-Type", "image/jpeg")
+            return Response(r.content, mimetype=content_type, headers={"Cache-Control": "public, max-age=86400"})
+    except Exception as e:
+        print("Poster proxy error:", e)
+    return jsonify({"error": "Failed to fetch poster"}), 502
 
 
 if __name__ == "__main__":

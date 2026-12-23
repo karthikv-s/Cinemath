@@ -174,7 +174,11 @@
         <div class="title-row">
           <h1 class="diary-title">My <span class="italic-highlight">Profile</span></h1>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span id="profileFollowStats" class="logged-counter">0 Followers · 0 Following</span>
+            <span id="profileFollowStats" class="profile-follow-stats-bar">
+              <button type="button" id="btnProfileFollowers" class="stat-link-btn">0 Followers</button>
+              <span class="stat-dot">·</span>
+              <button type="button" id="btnProfileFollowing" class="stat-link-btn">0 Following</button>
+            </span>
             <button type="button" id="btnEditProfile" class="btn-primary-terracotta" style="padding:7px 16px;font-size:13px;">Edit Profile</button>
             <button type="button" id="btnCopyMyLink" class="btn-secondary-outline">Copy Profile Link</button>
             <button id="btnSignOutProfile" class="btn-outline-auth">Sign Out</button>
@@ -206,10 +210,12 @@
               <div class="profile-field">
                 <label for="profileUsernameInput" class="profile-label">Username</label>
                 <input type="text" id="profileUsernameInput" class="auth-input" placeholder="Your username">
+                <div id="profileUsernameError" class="profile-field-error" style="display: none;"></div>
               </div>
               <div class="profile-field">
                 <label for="profileEmailInput" class="profile-label">Email Address</label>
                 <input type="email" id="profileEmailInput" class="auth-input" placeholder="Your email">
+                <div id="profileEmailError" class="profile-field-error" style="display: none;"></div>
               </div>
             </div>
             <div class="profile-actions-row">
@@ -334,6 +340,9 @@
                 <div id="sentimentScoreBar" class="sentiment-meter-fill"></div>
               </div>
               <p id="sentimentRecommendations" class="sentiment-note"></p>
+              <div style="margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" id="shareStoryBtn" class="btn-share-story">Share to IG Story / WhatsApp</button>
+              </div>
               
               <div id="modalSuggestions" style="display: none; margin-top: 18px;">
                 <h4 class="suggestions-title">Similar recommendations:</h4>
@@ -421,6 +430,39 @@
       <div class="chat-input-row">
         <input type="text" id="chatMessageInput" class="auth-input" style="margin-bottom:0;flex:1;" placeholder="Write a message..." autocomplete="off">
         <button type="button" id="sendChatBtn" class="btn-primary-terracotta">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Connections Modal (Followers / Following) -->
+  <div id="connectionsModal" class="editorial-modal" style="display: none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box" style="max-width: 620px;">
+      <button class="modal-close-btn" id="closeConnectionsModal">&times;</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
+        <h2 class="modal-film-title" style="margin-bottom:0;font-size:26px;">Your Network</h2>
+        <div class="search-mode-toggle" id="profileModalConnToggle" style="margin-bottom:0;">
+          <button type="button" class="mode-btn active" data-conn="followers" id="modalTabFollowers">Followers</button>
+          <button type="button" class="mode-btn" data-conn="following" id="modalTabFollowing">Following</button>
+        </div>
+      </div>
+      <div id="profileConnectionsModalList" style="display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Letterboxd-style Story Card Share Modal -->
+  <div id="storyShareModal" class="editorial-modal" style="display: none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box" style="max-width: 440px; text-align: center;">
+      <button class="modal-close-btn" id="closeStoryShareModal">&times;</button>
+      <h2 class="modal-film-title" style="font-size:24px;margin-bottom:6px;">Share Story Card</h2>
+      <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:14px;">Ready for Instagram Story &amp; WhatsApp Status (9:16)</p>
+      <div class="story-preview-wrap">
+        <img id="storyPreviewImg" src="" alt="CineMatch Story Card" class="story-preview-img">
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+        <button type="button" id="btnNativeShareStory" class="btn-primary-terracotta">Share (IG / WhatsApp)</button>
+        <button type="button" id="btnDownloadStory" class="btn-secondary-outline" style="padding:11px 16px;font-size:13.5px;">Download PNG</button>
       </div>
     </div>
   </div>

@@ -1106,12 +1106,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const profileDisplayUsername = document.getElementById('profileDisplayUsername');
   const profileDisplayEmail = document.getElementById('profileDisplayEmail');
+  const profileUsernameError = document.getElementById('profileUsernameError');
+  const profileEmailError = document.getElementById('profileEmailError');
+  const btnProfileFollowers = document.getElementById('btnProfileFollowers');
+  const btnProfileFollowing = document.getElementById('btnProfileFollowing');
   const btnEditProfile = document.getElementById('btnEditProfile');
   const cancelEditProfileBtn = document.getElementById('cancelEditProfileBtn');
   let isEditingProfile = false;
 
+  function clearProfileFieldErrors() {
+    if (profileUsernameError) { profileUsernameError.textContent = ''; profileUsernameError.style.display = 'none'; }
+    if (profileEmailError) { profileEmailError.textContent = ''; profileEmailError.style.display = 'none'; }
+  }
+
+  if (profileUsernameInput) profileUsernameInput.addEventListener('input', clearProfileFieldErrors);
+  if (profileEmailInput) profileEmailInput.addEventListener('input', clearProfileFieldErrors);
+
   function setProfileEditMode(editing) {
     isEditingProfile = Boolean(editing);
+    if (!isEditingProfile) clearProfileFieldErrors();
     if (viewProfile) viewProfile.classList.toggle('is-editing', isEditingProfile);
     renderTopFiveGrid(profileData.top_movies, 'topMoviesGrid', 'topMoviesCounter', 'movies');
     renderTopFiveGrid(profileData.top_series, 'topSeriesGrid', 'topSeriesCounter', 'series');
@@ -1380,9 +1393,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (profileEmailInput) profileEmailInput.value = profileData.email;
       if (profileDisplayUsername) profileDisplayUsername.textContent = `@${profileData.username}`;
       if (profileDisplayEmail) profileDisplayEmail.textContent = profileData.email;
-      if (profileFollowStats) {
-        profileFollowStats.textContent = `${data.followers_count || 0} Followers · ${data.following_count || 0} Following`;
-      }
+      if (btnProfileFollowers) btnProfileFollowers.textContent = `${data.followers_count || 0} Followers`;
+      if (btnProfileFollowing) btnProfileFollowing.textContent = `${data.following_count || 0} Following`;
       renderProfileAvatar();
       renderTopFiveGrid(profileData.top_movies, 'topMoviesGrid', 'topMoviesCounter', 'movies');
       renderTopFiveGrid(profileData.top_series, 'topSeriesGrid', 'topSeriesCounter', 'series');
@@ -1394,10 +1406,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function saveUserProfile(silent = false) {
     if (!currentUser) return;
+    clearProfileFieldErrors();
     const newUsername = (profileUsernameInput ? profileUsernameInput.value.trim() : '') || currentUser;
     const newEmail = (profileEmailInput ? profileEmailInput.value.trim() : '') || profileData.email;
-    if (!newUsername || !newEmail) {
-      if (!silent) showToast('Username and email cannot be empty.');
+    if (!newUsername) {
+      if (profileUsernameError) { profileUsernameError.textContent = 'Username cannot be empty.'; profileUsernameError.style.display = 'block'; }
+      return;
+    }
+    if (!newEmail) {
+      if (profileEmailError) { profileEmailError.textContent = 'Email cannot be empty.'; profileEmailError.style.display = 'block'; }
       return;
     }
 
@@ -1417,6 +1434,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const data = await res.json();
       if (res.ok) {
+        clearProfileFieldErrors();
         currentUser = data.username;
         profileData.username = data.username;
         profileData.email = data.email;
@@ -1433,7 +1451,16 @@ document.addEventListener('DOMContentLoaded', () => {
           setProfileEditMode(false);
         }
       } else {
-        showToast(data.error || 'Failed to save profile.');
+        const errMsg = data.error || 'Failed to save profile.';
+        if (errMsg.toLowerCase().includes('username') && profileUsernameError) {
+          profileUsernameError.textContent = errMsg;
+          profileUsernameError.style.display = 'block';
+        } else if (errMsg.toLowerCase().includes('email') && profileEmailError) {
+          profileEmailError.textContent = errMsg;
+          profileEmailError.style.display = 'block';
+        } else {
+          showToast(errMsg);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -2054,5 +2081,313 @@ document.addEventListener('DOMContentLoaded', () => {
   const pathMatch = window.location.pathname.match(/^\/u\/([^/]+)/);
   if (pathMatch && pathMatch[1]) {
     openPublicProfile(decodeURIComponent(pathMatch[1]));
+  }
+
+  // --- Profile Followers / Following Modal ---
+  const connectionsModal = document.getElementById('connectionsModal');
+  const closeConnectionsModal = document.getElementById('closeConnectionsModal');
+  const profileModalConnToggle = document.getElementById('profileModalConnToggle');
+  const modalTabFollowers = document.getElementById('modalTabFollowers');
+  const modalTabFollowing = document.getElementById('modalTabFollowing');
+  const profileConnectionsModalList = document.getElementById('profileConnectionsModalList');
+  let modalConnTab = 'followers';
+
+  function renderProfileConnectionsModal() {
+    if (!profileConnectionsModalList) return;
+    const list = connectionsCache[modalConnTab] || [];
+    profileConnectionsModalList.innerHTML = '';
+    if (!list.length) {
+      profileConnectionsModalList.innerHTML = `<p style="color:var(--text-muted);padding:16px 0;">${modalConnTab === 'followers' ? 'No followers yet.' : 'You are not following anyone yet.'}</p>`;
+      return;
+    }
+    list.forEach(u => {
+      const card = document.createElement('div');
+      card.className = 'user-card';
+      const avatarInner = u.avatar_data
+        ? `<img src="${u.avatar_data}" alt="@${u.username}">`
+        : u.username.charAt(0).toUpperCase();
+      card.innerHTML = `
+        <div class="user-card-avatar">${avatarInner}</div>
+        <div class="user-card-info">
+          <div class="user-card-name">@${u.username}</div>
+          <div class="user-card-stats">${u.review_count} review${u.review_count === 1 ? '' : 's'}</div>
+        </div>
+        <button type="button" class="btn-msg-pill">Message</button>
+        <button type="button" class="btn-follow ${u.is_following ? 'following' : ''}">${u.is_following ? 'Following' : 'Follow'}</button>
+      `;
+      card.querySelector('.user-card-avatar').addEventListener('click', () => {
+        connectionsModal.style.display = 'none';
+        openPublicProfile(u.username);
+      });
+      card.querySelector('.user-card-info').addEventListener('click', () => {
+        connectionsModal.style.display = 'none';
+        openPublicProfile(u.username);
+      });
+      card.querySelector('.btn-msg-pill').addEventListener('click', () => openChatModal(u.username, u.avatar_data));
+      const fBtn = card.querySelector('.btn-follow');
+      fBtn.addEventListener('click', async () => {
+        await toggleFollowUser(u.username, fBtn);
+        await loadMyConnections();
+        if (btnProfileFollowers) btnProfileFollowers.textContent = `${connectionsCache.followers.length} Followers`;
+        if (btnProfileFollowing) btnProfileFollowing.textContent = `${connectionsCache.following.length} Following`;
+        renderProfileConnectionsModal();
+      });
+      profileConnectionsModalList.appendChild(card);
+    });
+  }
+
+  async function openProfileConnectionsModal(initialTab = 'followers') {
+    if (!connectionsModal || !currentUser) return;
+    modalConnTab = initialTab;
+    if (profileModalConnToggle) {
+      profileModalConnToggle.querySelectorAll('.mode-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-conn') === initialTab);
+      });
+    }
+    profileConnectionsModalList.innerHTML = '<p style="color:var(--text-muted);padding:16px 0;">✦ Loading…</p>';
+    connectionsModal.style.display = 'flex';
+    await loadMyConnections();
+    if (modalTabFollowers) modalTabFollowers.textContent = `Followers (${connectionsCache.followers.length})`;
+    if (modalTabFollowing) modalTabFollowing.textContent = `Following (${connectionsCache.following.length})`;
+    renderProfileConnectionsModal();
+  }
+
+  if (btnProfileFollowers) btnProfileFollowers.addEventListener('click', () => openProfileConnectionsModal('followers'));
+  if (btnProfileFollowing) btnProfileFollowing.addEventListener('click', () => openProfileConnectionsModal('following'));
+  if (closeConnectionsModal && connectionsModal) {
+    closeConnectionsModal.addEventListener('click', () => connectionsModal.style.display = 'none');
+    connectionsModal.querySelector('.modal-backdrop').addEventListener('click', () => connectionsModal.style.display = 'none');
+  }
+  if (profileModalConnToggle) {
+    profileModalConnToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      profileModalConnToggle.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      modalConnTab = btn.getAttribute('data-conn');
+      renderProfileConnectionsModal();
+    });
+  }
+
+  // --- Letterboxd-style Story Card Generator (9:16 PNG for IG Story / WhatsApp Status) ---
+  const shareStoryBtn = document.getElementById('shareStoryBtn');
+  const storyShareModal = document.getElementById('storyShareModal');
+  const closeStoryShareModal = document.getElementById('closeStoryShareModal');
+  const storyPreviewImg = document.getElementById('storyPreviewImg');
+  const btnNativeShareStory = document.getElementById('btnNativeShareStory');
+  const btnDownloadStory = document.getElementById('btnDownloadStory');
+  let latestStoryBlob = null;
+  let latestStoryFilename = 'cinematch-story.png';
+
+  if (closeStoryShareModal && storyShareModal) {
+    closeStoryShareModal.addEventListener('click', () => storyShareModal.style.display = 'none');
+    storyShareModal.querySelector('.modal-backdrop').addEventListener('click', () => storyShareModal.style.display = 'none');
+  }
+
+  function loadCorsSafeImage(url) {
+    return new Promise((resolve) => {
+      if (!url) { resolve(null); return; }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const proxied = url.startsWith('http') && !url.startsWith(window.location.origin)
+        ? `/api/poster-proxy?url=${encodeURIComponent(url)}`
+        : url;
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = proxied;
+    });
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth, maxLines = 4) {
+    const words = String(text || '').split(/\s+/);
+    const lines = [];
+    let current = '';
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = w;
+        if (lines.length >= maxLines) break;
+      } else {
+        current = test;
+      }
+    }
+    if (current && lines.length < maxLines) lines.push(current);
+    if (words.length && lines.length === maxLines && words.join(' ').length > lines.join(' ').length) {
+      lines[maxLines - 1] = lines[maxLines - 1].replace(/\s+\S*$/, '') + '…';
+    }
+    return lines;
+  }
+
+  async function generateAndOpenStoryCard() {
+    const title = modalTitle ? modalTitle.textContent : 'Film';
+    const meta = modalGenre ? modalGenre.textContent : '';
+    const ratingVal = currentRating || 0;
+    const revTxt = reviewText ? reviewText.value.trim() : '';
+    const sentLbl = sentimentLabel ? sentimentLabel.textContent : 'LOGGED';
+    const posterSrc = modalPoster ? modalPoster.src : '';
+
+    showToast('Creating your story card…');
+    const posterImg = await loadCorsSafeImage(posterSrc);
+
+    const W = 1080, H = 1920;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // 1. Background (blurred poster ambiance + dark vignette)
+    ctx.fillStyle = '#121110';
+    ctx.fillRect(0, 0, W, H);
+    if (posterImg) {
+      ctx.save();
+      ctx.filter = 'blur(42px) brightness(0.42)';
+      const scale = Math.max(W / posterImg.width, H / posterImg.height) * 1.15;
+      const bw = posterImg.width * scale, bh = posterImg.height * scale;
+      ctx.drawImage(posterImg, (W - bw) / 2, (H - bh) / 2, bw, bh);
+      ctx.restore();
+    }
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, 'rgba(18,17,16,0.45)');
+    grad.addColorStop(0.5, 'rgba(18,17,16,0.25)');
+    grad.addColorStop(1, 'rgba(18,17,16,0.88)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Editorial top tag
+    ctx.fillStyle = '#d96446';
+    ctx.font = '700 26px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('C I N E M A T C H   D I A R Y', W / 2, 175);
+
+    // 3. Sharp Centered Poster Card
+    const pw = 560, ph = 840;
+    const px = (W - pw) / 2, py = 235;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 45;
+    ctx.shadowOffsetY = 22;
+    ctx.fillStyle = '#1c1a17';
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 18);
+    ctx.fill();
+    ctx.restore();
+
+    if (posterImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 18);
+      ctx.clip();
+      const s = Math.max(pw / posterImg.width, ph / posterImg.height);
+      const dw = posterImg.width * s, dh = posterImg.height * s;
+      ctx.drawImage(posterImg, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh);
+      ctx.restore();
+    }
+
+    // 4. Title & Meta
+    ctx.fillStyle = '#f2ede4';
+    ctx.font = '700 54px Georgia, serif';
+    const titleLines = wrapCanvasText(ctx, title, 860, 2);
+    let curY = py + ph + 90;
+    titleLines.forEach(line => {
+      ctx.fillText(line, W / 2, curY);
+      curY += 64;
+    });
+
+    ctx.fillStyle = '#aba498';
+    ctx.font = '500 28px Inter, sans-serif';
+    ctx.fillText(meta, W / 2, curY + 8);
+    curY += 68;
+
+    // 5. Star Rating + Sentiment Pill
+    const fullStars = Math.floor(ratingVal);
+    const hasHalf = (ratingVal - fullStars) >= 0.5;
+    let starsStr = '';
+    for (let i = 0; i < 5; i++) {
+      if (i < fullStars) starsStr += '★';
+      else if (i === fullStars && hasHalf) starsStr += '⯪';
+      else starsStr += '☆';
+    }
+    ctx.fillStyle = '#d96446';
+    ctx.font = '700 58px Inter, sans-serif';
+    ctx.fillText(`${starsStr}  ${ratingVal} / 5`, W / 2, curY + 12);
+    curY += 62;
+
+    if (sentLbl) {
+      ctx.fillStyle = 'rgba(217, 100, 70, 0.22)';
+      const pillW = 240, pillH = 44;
+      ctx.beginPath();
+      ctx.roundRect((W - pillW) / 2, curY, pillW, pillH, 22);
+      ctx.fill();
+      ctx.fillStyle = '#f2ede4';
+      ctx.font = '700 22px Inter, sans-serif';
+      ctx.fillText(sentLbl, W / 2, curY + 30);
+      curY += 78;
+    }
+
+    // 6. Review Quote (if written)
+    if (revTxt) {
+      ctx.fillStyle = '#d4cdc2';
+      ctx.font = 'italic 32px Georgia, serif';
+      const quoteLines = wrapCanvasText(ctx, `“${revTxt}”`, 820, 3);
+      quoteLines.forEach(line => {
+        ctx.fillText(line, W / 2, curY + 10);
+        curY += 44;
+      });
+    }
+
+    // 7. Footer Branding + @username
+    ctx.fillStyle = '#aba498';
+    ctx.font = '600 28px Inter, sans-serif';
+    ctx.fillText(`Logged by @${currentUser || 'cinephile'}  •  CineMatch`, W / 2, H - 95);
+
+    canvas.toBlob((blob) => {
+      latestStoryBlob = blob;
+      latestStoryFilename = `cinematch-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-story.png`;
+      if (storyPreviewImg) storyPreviewImg.src = URL.createObjectURL(blob);
+      if (storyShareModal) storyShareModal.style.display = 'flex';
+    }, 'image/png');
+  }
+
+  if (shareStoryBtn) {
+    shareStoryBtn.addEventListener('click', generateAndOpenStoryCard);
+  }
+
+  if (btnDownloadStory) {
+    btnDownloadStory.addEventListener('click', () => {
+      if (!latestStoryBlob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(latestStoryBlob);
+      a.download = latestStoryFilename;
+      a.click();
+      showToast('Story card downloaded!');
+    });
+  }
+
+  if (btnNativeShareStory) {
+    btnNativeShareStory.addEventListener('click', async () => {
+      if (!latestStoryBlob) return;
+      const file = new File([latestStoryBlob], latestStoryFilename, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: modalTitle ? modalTitle.textContent : 'CineMatch Review',
+            text: `My CineMatch review for ${modalTitle ? modalTitle.textContent : ''}`
+          });
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+        }
+      }
+      // Desktop fallback: download PNG + open WhatsApp share text
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(latestStoryBlob);
+      a.download = latestStoryFilename;
+      a.click();
+      const shareText = `Just rated ${modalTitle ? modalTitle.textContent : ''} ${currentRating}/5 on CineMatch!`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
+      showToast('Image downloaded — attach it to your IG Story or WhatsApp Status!');
+    });
   }
 });
