@@ -28,6 +28,13 @@ tfidf_vectorizer.pkl
 tmp/
 *.tmp
 
+# === Android / Capacitor build artifacts ===
+android-app/node_modules/
+android-app/android/.gradle/
+android-app/android/build/
+android-app/android/app/build/
+*.apk
+
 # === OS / Editor ===
 .DS_Store
 Thumbs.db

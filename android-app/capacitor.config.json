@@ -1,0 +1,16 @@
+{
+  "appId": "com.karthik.cinematch",
+  "appName": "CineMatch",
+  "webDir": "www",
+  "server": {
+    "url": "https://cinematch-uvti.onrender.com",
+    "cleartext": false,
+    "allowNavigation": [
+      "cinematch-uvti.onrender.com",
+      "*.onrender.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
