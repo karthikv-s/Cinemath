@@ -86,7 +86,10 @@ class _PgCursorWrapper:
 
     def execute(self, sql, params=None):
         q = self._translate(sql)
-        is_review_insert = q.lstrip().upper().startswith("INSERT INTO REVIEWS") and "RETURNING" not in q.upper()
+        is_review_insert = (
+            q.lstrip().upper().startswith(("INSERT INTO REVIEWS", "INSERT INTO MESSAGES"))
+            and "RETURNING" not in q.upper()
+        )
         if is_review_insert:
             q = q.rstrip().rstrip(";") + " RETURNING id"
         self._cur.execute(q, params or ())
@@ -223,6 +226,16 @@ def init_db():
                 PRIMARY KEY (follower, following)
             )
         ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS messages (
+                id SERIAL PRIMARY KEY,
+                sender TEXT NOT NULL,
+                recipient TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at DOUBLE PRECISION DEFAULT EXTRACT(EPOCH FROM NOW()),
+                is_read INTEGER DEFAULT 0
+            )
+        ''')
         conn.commit()
         conn.close()
         return
@@ -288,6 +301,16 @@ def init_db():
             following TEXT NOT NULL,
             created_at REAL DEFAULT (strftime('%s', 'now')),
             PRIMARY KEY (follower, following)
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sender TEXT NOT NULL,
+            recipient TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at REAL DEFAULT (strftime('%s', 'now')),
+            is_read INTEGER DEFAULT 0
         )
     ''')
     conn.commit()
@@ -1647,12 +1670,14 @@ def update_profile():
         # Update users table
         cursor.execute("UPDATE users SET username = ?, email = ? WHERE id = ?", (new_username, new_email, user_id))
 
-        # Cascade username change to reviews, profile & follows
+        # Cascade username change to reviews, profile, follows & messages
         if new_username != current_username:
             cursor.execute("UPDATE reviews SET username = ? WHERE username = ?", (new_username, current_username))
             cursor.execute("UPDATE user_profiles SET username = ? WHERE username = ?", (new_username, current_username))
             cursor.execute("UPDATE follows SET follower = ? WHERE follower = ?", (new_username, current_username))
             cursor.execute("UPDATE follows SET following = ? WHERE following = ?", (new_username, current_username))
+            cursor.execute("UPDATE messages SET sender = ? WHERE sender = ?", (new_username, current_username))
+            cursor.execute("UPDATE messages SET recipient = ? WHERE recipient = ?", (new_username, current_username))
 
         # Ensure profile row exists
         cursor.execute("SELECT avatar_data, top_movies, top_series, top_directors FROM user_profiles WHERE username = ?", (new_username,))
@@ -2140,6 +2165,123 @@ def get_following_feed():
     except Exception as e:
         print("Feed error:", e)
         return jsonify({"results": []})
+
+
+@app.route("/api/users/connections", methods=["GET"])
+def get_user_connections():
+    username = (request.args.get("username") or "").strip()
+    if not username:
+        return jsonify({"following": [], "followers": []})
+    try:
+        conn = get_user_db()
+        cursor = conn.cursor()
+
+        following_rows = cursor.execute('''
+            SELECT f.following, COALESCE(p.avatar_data, ''),
+                   (SELECT COUNT(*) FROM reviews r WHERE r.username = f.following) AS rev_cnt
+            FROM follows f
+            LEFT JOIN user_profiles p ON p.username = f.following
+            WHERE f.follower = ?
+            ORDER BY f.following ASC
+        ''', (username,)).fetchall()
+
+        follower_rows = cursor.execute('''
+            SELECT f.follower, COALESCE(p.avatar_data, ''),
+                   (SELECT COUNT(*) FROM reviews r WHERE r.username = f.follower) AS rev_cnt
+            FROM follows f
+            LEFT JOIN user_profiles p ON p.username = f.follower
+            WHERE f.following = ?
+            ORDER BY f.follower ASC
+        ''', (username,)).fetchall()
+
+        following_set = {r[0] for r in following_rows}
+        unread_rows = cursor.execute(
+            "SELECT sender, COUNT(*) FROM messages WHERE recipient = ? AND is_read = 0 GROUP BY sender",
+            (username,)
+        ).fetchall()
+        unread_map = {r[0]: r[1] for r in unread_rows}
+        conn.close()
+
+        return jsonify({
+            "following": [
+                {
+                    "username": r[0], "avatar_data": r[1], "review_count": r[2],
+                    "is_following": True, "unread_count": unread_map.get(r[0], 0)
+                }
+                for r in following_rows
+            ],
+            "followers": [
+                {
+                    "username": r[0], "avatar_data": r[1], "review_count": r[2],
+                    "is_following": r[0] in following_set, "unread_count": unread_map.get(r[0], 0)
+                }
+                for r in follower_rows
+            ]
+        })
+    except Exception as e:
+        print("Connections error:", e)
+        return jsonify({"following": [], "followers": []})
+
+
+@app.route("/api/messages", methods=["GET"])
+def get_messages():
+    user1 = (request.args.get("user1") or "").strip()
+    user2 = (request.args.get("user2") or "").strip()
+    if not user1 or not user2:
+        return jsonify({"messages": []})
+    try:
+        conn = get_user_db()
+        cursor = conn.cursor()
+        # Mark incoming messages to user1 from user2 as read
+        cursor.execute(
+            "UPDATE messages SET is_read = 1 WHERE sender = ? AND recipient = ? AND is_read = 0",
+            (user2, user1)
+        )
+        conn.commit()
+        rows = cursor.execute('''
+            SELECT id, sender, recipient, body, created_at
+            FROM messages
+            WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)
+            ORDER BY id ASC
+            LIMIT 100
+        ''', (user1, user2, user2, user1)).fetchall()
+        conn.close()
+        return jsonify({
+            "messages": [
+                {"id": r[0], "sender": r[1], "recipient": r[2], "body": r[3], "created_at": r[4]}
+                for r in rows
+            ]
+        })
+    except Exception as e:
+        print("Get messages error:", e)
+        return jsonify({"messages": []})
+
+
+@app.route("/api/messages", methods=["POST"])
+def send_message():
+    data = request.get_json(silent=True) or {}
+    sender = (data.get("sender") or "").strip()
+    recipient = (data.get("recipient") or "").strip()
+    body = (data.get("body") or "").strip()
+    if not sender or not recipient or not body or sender == recipient:
+        return jsonify({"error": "Valid sender, recipient, and message body required"}), 400
+    try:
+        now_ts = time.time()
+        conn = get_user_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO messages (sender, recipient, body, created_at, is_read) VALUES (?, ?, ?, ?, 0)",
+            (sender, recipient, body, now_ts)
+        )
+        msg_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+        return jsonify({
+            "message": {"id": msg_id, "sender": sender, "recipient": recipient, "body": body, "created_at": now_ts}
+        })
+    except Exception as e:
+        print("Send message error:", e)
+        return jsonify({"error": "Failed to send message"}), 500
 
 
 if __name__ == "__main__":

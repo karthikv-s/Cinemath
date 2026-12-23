@@ -378,6 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
     tabCommunity.addEventListener('click', (e) => {
       e.preventDefault();
       switchTab(tabCommunity, viewCommunity);
+      loadMyConnections();
       loadCommunityUsers();
       loadFriendsFeed();
     });
@@ -1601,6 +1602,7 @@ document.addEventListener('DOMContentLoaded', () => {
           btnEl.textContent = data.is_following ? 'Following' : 'Follow';
         }
         if (onUpdated) onUpdated(data);
+        loadMyConnections();
         loadFriendsFeed();
       }
     } catch (err) {
@@ -1633,10 +1635,12 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="user-card-name">@${u.username}</div>
             <div class="user-card-stats">${u.review_count} review${u.review_count === 1 ? '' : 's'} · <span class="fol-cnt">${u.followers_count}</span> follower${u.followers_count === 1 ? '' : 's'}</div>
           </div>
+          <button type="button" class="btn-msg-pill" title="Send Message">Message</button>
           <button type="button" class="btn-follow ${u.is_following ? 'following' : ''}">${u.is_following ? 'Following' : 'Follow'}</button>
         `;
         card.querySelector('.user-card-avatar').addEventListener('click', () => openPublicProfile(u.username));
         card.querySelector('.user-card-info').addEventListener('click', () => openPublicProfile(u.username));
+        card.querySelector('.btn-msg-pill').addEventListener('click', () => openChatModal(u.username, u.avatar_data));
         const fBtn = card.querySelector('.btn-follow');
         fBtn.addEventListener('click', () => {
           toggleFollowUser(u.username, fBtn, (d) => {
@@ -1755,8 +1759,9 @@ document.addEventListener('DOMContentLoaded', () => {
               <strong id="pubFolCount">${p.followers_count}</strong> Followers · <strong>${p.following_count}</strong> Following · <strong>${p.reviews.length}</strong> Reviews
             </div>
           </div>
-          <div style="display:flex;gap:10px;align-items:center;">
+          <div style="display:flex;gap:8px;align-items:center;">
             ${!isOwn ? `<button type="button" id="pubFollowBtn" class="btn-follow ${p.is_following ? 'following' : ''}">${p.is_following ? 'Following' : 'Follow'}</button>` : ''}
+            ${!isOwn ? `<button type="button" id="pubMessageBtn" class="btn-msg-pill">Message</button>` : ''}
             <button type="button" id="pubCopyLinkBtn" class="btn-secondary-outline">Copy Link</button>
           </div>
         </div>
@@ -1784,6 +1789,12 @@ document.addEventListener('DOMContentLoaded', () => {
           });
         });
       }
+      const pubMessageBtn = document.getElementById('pubMessageBtn');
+      if (pubMessageBtn) {
+        pubMessageBtn.addEventListener('click', () => {
+          openChatModal(p.username, p.avatar_data);
+        });
+      }
       const pubCopyBtn = document.getElementById('pubCopyLinkBtn');
       if (pubCopyBtn) {
         pubCopyBtn.addEventListener('click', () => {
@@ -1806,6 +1817,198 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (userSearchBtn) {
     userSearchBtn.addEventListener('click', () => loadCommunityUsers(userSearchInput ? userSearchInput.value.trim() : ''));
+  }
+
+  // --- Following / Followers Lists + Direct Messaging ---
+  const myConnectionsGrid = document.getElementById('myConnectionsGrid');
+  const connectionsToggle = document.getElementById('connectionsToggle');
+  const btnShowFollowing = document.getElementById('btnShowFollowing');
+  const btnShowFollowers = document.getElementById('btnShowFollowers');
+  let connectionsCache = { following: [], followers: [] };
+  let activeConnectionTab = 'following';
+
+  function renderConnectionsList() {
+    if (!myConnectionsGrid) return;
+    if (!currentUser) {
+      myConnectionsGrid.innerHTML = '<p style="color:var(--text-muted); grid-column:1/-1;">Sign in to see your Following and Followers lists.</p>';
+      return;
+    }
+    const list = connectionsCache[activeConnectionTab] || [];
+    myConnectionsGrid.innerHTML = '';
+    if (!list.length) {
+      myConnectionsGrid.innerHTML = `<p style="color:var(--text-muted); grid-column:1/-1;">${activeConnectionTab === 'following' ? 'You are not following anyone yet.' : 'No followers yet.'}</p>`;
+      return;
+    }
+    list.forEach(u => {
+      const card = document.createElement('div');
+      card.className = 'user-card';
+      const avatarInner = u.avatar_data
+        ? `<img src="${u.avatar_data}" alt="@${u.username}">`
+        : u.username.charAt(0).toUpperCase();
+      const unreadHtml = u.unread_count ? `<span class="unread-dot">${u.unread_count}</span>` : '';
+      card.innerHTML = `
+        <div class="user-card-avatar">${avatarInner}</div>
+        <div class="user-card-info">
+          <div class="user-card-name">@${u.username}${unreadHtml}</div>
+          <div class="user-card-stats">${u.review_count} review${u.review_count === 1 ? '' : 's'}</div>
+        </div>
+        <button type="button" class="btn-msg-pill" title="Send Message">Message</button>
+        <button type="button" class="btn-follow ${u.is_following ? 'following' : ''}">${u.is_following ? 'Following' : 'Follow'}</button>
+      `;
+      card.querySelector('.user-card-avatar').addEventListener('click', () => openPublicProfile(u.username));
+      card.querySelector('.user-card-info').addEventListener('click', () => openPublicProfile(u.username));
+      card.querySelector('.btn-msg-pill').addEventListener('click', () => openChatModal(u.username, u.avatar_data));
+      const fBtn = card.querySelector('.btn-follow');
+      fBtn.addEventListener('click', () => toggleFollowUser(u.username, fBtn));
+      myConnectionsGrid.appendChild(card);
+    });
+  }
+
+  if (connectionsToggle) {
+    connectionsToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      connectionsToggle.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeConnectionTab = btn.getAttribute('data-conn');
+      renderConnectionsList();
+    });
+  }
+
+  async function loadMyConnections() {
+    if (!myConnectionsGrid) return;
+    if (!currentUser) {
+      if (btnShowFollowing) btnShowFollowing.textContent = 'Following (0)';
+      if (btnShowFollowers) btnShowFollowers.textContent = 'Followers (0)';
+      renderConnectionsList();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/users/connections?username=${encodeURIComponent(currentUser)}`);
+      const data = await res.json();
+      connectionsCache = {
+        following: data.following || [],
+        followers: data.followers || []
+      };
+      if (btnShowFollowing) btnShowFollowing.textContent = `Following (${connectionsCache.following.length})`;
+      if (btnShowFollowers) btnShowFollowers.textContent = `Followers (${connectionsCache.followers.length})`;
+      renderConnectionsList();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  // Chat Modal
+  const chatModal = document.getElementById('chatModal');
+  const closeChatModal = document.getElementById('closeChatModal');
+  const chatPartnerAvatar = document.getElementById('chatPartnerAvatar');
+  const chatPartnerName = document.getElementById('chatPartnerName');
+  const chatMessagesList = document.getElementById('chatMessagesList');
+  const chatMessageInput = document.getElementById('chatMessageInput');
+  const sendChatBtn = document.getElementById('sendChatBtn');
+  let activeChatPartner = null;
+  let chatPollTimer = null;
+
+  function closeChat() {
+    if (chatModal) chatModal.style.display = 'none';
+    activeChatPartner = null;
+    clearInterval(chatPollTimer);
+  }
+
+  if (closeChatModal && chatModal) {
+    closeChatModal.addEventListener('click', closeChat);
+    chatModal.querySelector('.modal-backdrop').addEventListener('click', closeChat);
+  }
+
+  function formatMsgTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts * 1000);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  async function refreshChatMessages() {
+    if (!activeChatPartner || !currentUser || !chatMessagesList) return;
+    try {
+      const res = await fetch(`/api/messages?user1=${encodeURIComponent(currentUser)}&user2=${encodeURIComponent(activeChatPartner)}`);
+      const data = await res.json();
+      const msgs = data.messages || [];
+      if (!msgs.length) {
+        chatMessagesList.innerHTML = `<p style="color:var(--text-muted);text-align:center;margin:auto;font-size:13px;">Say hello to @${activeChatPartner}!</p>`;
+        return;
+      }
+      const wasAtBottom = (chatMessagesList.scrollHeight - chatMessagesList.scrollTop - chatMessagesList.clientHeight) < 60;
+      chatMessagesList.innerHTML = msgs.map(m => {
+        const isMine = m.sender === currentUser;
+        const safeBody = String(m.body || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `
+          <div class="chat-bubble ${isMine ? 'mine' : 'theirs'}">
+            ${safeBody}
+            <span class="chat-bubble-time">${formatMsgTime(m.created_at)}</span>
+          </div>
+        `;
+      }).join('');
+      if (wasAtBottom || msgs.length <= 15) {
+        chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  function openChatModal(partnerUsername, avatarData = '') {
+    if (!currentUser) {
+      resetAuthModal();
+      loginError.textContent = 'Please sign in to send messages.';
+      loginError.style.display = 'block';
+      loginModal.style.display = 'flex';
+      return;
+    }
+    activeChatPartner = partnerUsername;
+    if (chatPartnerName) chatPartnerName.textContent = `@${partnerUsername}`;
+    if (chatPartnerAvatar) {
+      chatPartnerAvatar.innerHTML = avatarData
+        ? `<img src="${avatarData}" alt="@${partnerUsername}">`
+        : partnerUsername.charAt(0).toUpperCase();
+    }
+    if (chatMessagesList) chatMessagesList.innerHTML = '<p style="color:var(--text-muted);text-align:center;margin:auto;">✦ Loading conversation…</p>';
+    if (chatModal) chatModal.style.display = 'flex';
+    refreshChatMessages().then(() => {
+      if (chatMessagesList) chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
+      loadMyConnections();
+    });
+    clearInterval(chatPollTimer);
+    chatPollTimer = setInterval(refreshChatMessages, 4000);
+    if (chatMessageInput) chatMessageInput.focus();
+  }
+
+  async function sendChatMessage() {
+    if (!activeChatPartner || !currentUser || !chatMessageInput) return;
+    const body = chatMessageInput.value.trim();
+    if (!body) return;
+    chatMessageInput.value = '';
+    try {
+      const res = await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sender: currentUser, recipient: activeChatPartner, body })
+      });
+      if (res.ok) {
+        await refreshChatMessages();
+        if (chatMessagesList) chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
+      } else {
+        showToast('Failed to send message.');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to send message.');
+    }
+  }
+
+  if (sendChatBtn) sendChatBtn.addEventListener('click', sendChatMessage);
+  if (chatMessageInput) {
+    chatMessageInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendChatMessage();
+    });
   }
 
   // Initial Load

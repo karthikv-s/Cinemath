@@ -140,6 +140,18 @@
         <button id="userSearchBtn" class="search-btn" type="button">Find</button>
       </div>
 
+      <!-- My Following & Followers -->
+      <div class="section-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <h2 class="section-title">My <span class="italic-highlight">Network</span></h2>
+        <div class="search-mode-toggle" id="connectionsToggle" style="margin-bottom:0;">
+          <button type="button" class="mode-btn active" data-conn="following" id="btnShowFollowing">Following (0)</button>
+          <button type="button" class="mode-btn" data-conn="followers" id="btnShowFollowers">Followers (0)</button>
+        </div>
+      </div>
+      <div id="myConnectionsGrid" class="community-users-grid" style="margin-bottom: 42px;">
+        <!-- Populated by JS -->
+      </div>
+
       <div class="section-header">
         <h2 class="section-title">Discover <span class="italic-highlight">People</span></h2>
       </div>
@@ -379,6 +391,26 @@
     <div class="modal-box" style="max-width: 920px;">
       <button class="modal-close-btn" id="closePublicProfileModal">&times;</button>
       <div id="publicProfileContent"></div>
+    </div>
+  </div>
+
+  <!-- Direct Message Chat Modal -->
+  <div id="chatModal" class="editorial-modal" style="display: none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box chat-modal-box">
+      <button class="modal-close-btn" id="closeChatModal">&times;</button>
+      <div class="chat-header">
+        <div id="chatPartnerAvatar" class="user-card-avatar" style="width:42px;height:42px;font-size:16px;cursor:default;">?</div>
+        <div>
+          <h3 id="chatPartnerName" class="chat-partner-name">@user</h3>
+          <span class="chat-partner-sub">Direct Message</span>
+        </div>
+      </div>
+      <div id="chatMessagesList" class="chat-messages-list"></div>
+      <div class="chat-input-row">
+        <input type="text" id="chatMessageInput" class="auth-input" style="margin-bottom:0;flex:1;" placeholder="Write a message..." autocomplete="off">
+        <button type="button" id="sendChatBtn" class="btn-primary-terracotta">Send</button>
+      </div>
     </div>
   </div>
 
