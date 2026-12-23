@@ -1085,6 +1085,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       switchTab(btnProfileNav, viewProfile);
+      setProfileEditMode(false);
       loadUserProfile();
     });
   }
@@ -1103,6 +1104,30 @@ document.addEventListener('DOMContentLoaded', () => {
   const saveProfileBtn = document.getElementById('saveProfileBtn');
   const profileSaveStatus = document.getElementById('profileSaveStatus');
 
+  const profileDisplayUsername = document.getElementById('profileDisplayUsername');
+  const profileDisplayEmail = document.getElementById('profileDisplayEmail');
+  const btnEditProfile = document.getElementById('btnEditProfile');
+  const cancelEditProfileBtn = document.getElementById('cancelEditProfileBtn');
+  let isEditingProfile = false;
+
+  function setProfileEditMode(editing) {
+    isEditingProfile = Boolean(editing);
+    if (viewProfile) viewProfile.classList.toggle('is-editing', isEditingProfile);
+    renderTopFiveGrid(profileData.top_movies, 'topMoviesGrid', 'topMoviesCounter', 'movies');
+    renderTopFiveGrid(profileData.top_series, 'topSeriesGrid', 'topSeriesCounter', 'series');
+    renderTopFiveGrid(profileData.top_directors, 'topDirectorsGrid', 'topDirectorsCounter', 'directors');
+  }
+
+  if (btnEditProfile) {
+    btnEditProfile.addEventListener('click', () => setProfileEditMode(true));
+  }
+  if (cancelEditProfileBtn) {
+    cancelEditProfileBtn.addEventListener('click', () => {
+      setProfileEditMode(false);
+      loadUserProfile();
+    });
+  }
+
   function renderProfileAvatar() {
     if (!profileAvatarPreview) return;
     if (profileData.avatar_data) {
@@ -1116,7 +1141,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnUploadAvatar && avatarFileInput) {
     btnUploadAvatar.addEventListener('click', () => avatarFileInput.click());
-    profileAvatarPreview.addEventListener('click', () => avatarFileInput.click());
+    profileAvatarPreview.addEventListener('click', () => {
+      if (isEditingProfile) avatarFileInput.click();
+    });
 
     avatarFileInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
@@ -1149,7 +1176,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const grid = document.getElementById(gridId);
     const counter = document.getElementById(counterId);
     if (!grid) return;
-    if (counter) counter.textContent = `${items.length} / 5 selected · Drag cards to reorder`;
+    if (counter) counter.textContent = isEditingProfile ? `${items.length} / 5 selected · Drag cards to reorder` : `${items.length} / 5 selected`;
 
     grid.innerHTML = '';
     for (let i = 0; i < 5; i++) {
@@ -1182,7 +1209,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const card = document.createElement('div');
       card.className = 'fav-slot-card';
-      card.setAttribute('draggable', 'true');
+      card.setAttribute('draggable', isEditingProfile ? 'true' : 'false');
       const isDir = type === 'directors';
       const titleText = isDir ? item.name : item.title;
       const metaText = isDir
@@ -1351,6 +1378,8 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       if (profileUsernameInput) profileUsernameInput.value = profileData.username;
       if (profileEmailInput) profileEmailInput.value = profileData.email;
+      if (profileDisplayUsername) profileDisplayUsername.textContent = `@${profileData.username}`;
+      if (profileDisplayEmail) profileDisplayEmail.textContent = profileData.email;
       if (profileFollowStats) {
         profileFollowStats.textContent = `${data.followers_count || 0} Followers · ${data.following_count || 0} Following`;
       }
@@ -1392,12 +1421,17 @@ document.addEventListener('DOMContentLoaded', () => {
         profileData.username = data.username;
         profileData.email = data.email;
         localStorage.setItem('currentUser', currentUser);
+        if (profileDisplayUsername) profileDisplayUsername.textContent = `@${profileData.username}`;
+        if (profileDisplayEmail) profileDisplayEmail.textContent = profileData.email;
         updateAuthNavButton();
         if (profileSaveStatus) {
           profileSaveStatus.textContent = '✓ Saved';
           setTimeout(() => { profileSaveStatus.textContent = ''; }, 2500);
         }
-        if (!silent) showToast('Profile saved!');
+        if (!silent) {
+          showToast('Profile saved!');
+          setProfileEditMode(false);
+        }
       } else {
         showToast(data.error || 'Failed to save profile.');
       }

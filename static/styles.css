@@ -1997,3 +1997,49 @@ body {
   margin-left: 4px;
 }
 
+/* Profile View vs Edit Mode */
+.view-profile-section .edit-only,
+.view-profile-section .fav-search-wrap,
+.view-profile-section .fav-slot-remove {
+  display: none;
+}
+
+.view-profile-section.is-editing .edit-only {
+  display: block;
+}
+
+.view-profile-section.is-editing #btnUploadAvatar {
+  display: inline-block;
+}
+
+.view-profile-section.is-editing .fav-search-wrap {
+  display: block;
+}
+
+.view-profile-section.is-editing .fav-slot-remove {
+  display: flex;
+}
+
+.view-profile-section.is-editing .view-only,
+.view-profile-section.is-editing #btnEditProfile {
+  display: none;
+}
+
+.view-profile-section:not(.is-editing) .profile-avatar-circle {
+  cursor: default;
+}
+
+.profile-display-name {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.15;
+  margin-bottom: 4px;
+}
+
+.profile-display-email {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+

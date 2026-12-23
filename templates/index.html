@@ -175,6 +175,7 @@
           <h1 class="diary-title">My <span class="italic-highlight">Profile</span></h1>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <span id="profileFollowStats" class="logged-counter">0 Followers · 0 Following</span>
+            <button type="button" id="btnEditProfile" class="btn-primary-terracotta" style="padding:7px 16px;font-size:13px;">Edit Profile</button>
             <button type="button" id="btnCopyMyLink" class="btn-secondary-outline">Copy Profile Link</button>
             <button id="btnSignOutProfile" class="btn-outline-auth">Sign Out</button>
           </div>
@@ -185,27 +186,37 @@
       <!-- Profile Identity Card -->
       <section class="profile-identity-card">
         <div class="profile-avatar-col">
-          <div class="profile-avatar-circle" id="profileAvatarPreview" title="Click to upload from gallery">
+          <div class="profile-avatar-circle" id="profileAvatarPreview" title="Profile Picture">
             <span id="profileAvatarInitial">?</span>
           </div>
           <input type="file" id="avatarFileInput" accept="image/*" style="display: none;">
-          <button type="button" id="btnUploadAvatar" class="btn-secondary-outline">Upload from Gallery</button>
+          <button type="button" id="btnUploadAvatar" class="btn-secondary-outline edit-only">Upload from Gallery</button>
         </div>
 
         <div class="profile-fields-col">
-          <div class="profile-field-grid">
-            <div class="profile-field">
-              <label for="profileUsernameInput" class="profile-label">Username</label>
-              <input type="text" id="profileUsernameInput" class="auth-input" placeholder="Your username">
-            </div>
-            <div class="profile-field">
-              <label for="profileEmailInput" class="profile-label">Email Address</label>
-              <input type="email" id="profileEmailInput" class="auth-input" placeholder="Your email">
-            </div>
+          <!-- Clean Read-Only View -->
+          <div id="profileViewIdentity" class="profile-view-identity view-only">
+            <h2 id="profileDisplayUsername" class="profile-display-name">@user</h2>
+            <p id="profileDisplayEmail" class="profile-display-email">email@example.com</p>
           </div>
-          <div class="profile-actions-row">
-            <button type="button" id="saveProfileBtn" class="btn-primary-terracotta">Save Profile Changes</button>
-            <span id="profileSaveStatus" class="profile-save-status"></span>
+
+          <!-- Edit Mode Inputs -->
+          <div id="profileEditFields" class="edit-only">
+            <div class="profile-field-grid">
+              <div class="profile-field">
+                <label for="profileUsernameInput" class="profile-label">Username</label>
+                <input type="text" id="profileUsernameInput" class="auth-input" placeholder="Your username">
+              </div>
+              <div class="profile-field">
+                <label for="profileEmailInput" class="profile-label">Email Address</label>
+                <input type="email" id="profileEmailInput" class="auth-input" placeholder="Your email">
+              </div>
+            </div>
+            <div class="profile-actions-row">
+              <button type="button" id="saveProfileBtn" class="btn-primary-terracotta">Save Changes</button>
+              <button type="button" id="cancelEditProfileBtn" class="btn-secondary-outline" style="padding:11px 18px;font-size:14px;">Cancel</button>
+              <span id="profileSaveStatus" class="profile-save-status"></span>
+            </div>
           </div>
         </div>
       </section>
