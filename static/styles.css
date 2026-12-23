@@ -2115,3 +2115,212 @@ body {
   display: block;
 }
 
+/* ==========================================================================
+   Mobile & Tablet Responsive Layout (Desktop 1024px+ stays untouched)
+   ========================================================================== */
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  .site-header {
+    padding: 12px 0;
+  }
+
+  .header-container {
+    padding: 0 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .logo {
+    font-size: 22px;
+    justify-content: center;
+  }
+
+  .main-nav {
+    gap: 10px 14px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .main-nav a {
+    font-size: 13px;
+    padding: 4px 2px;
+  }
+
+  .btn-profile-pill {
+    margin-left: 0;
+    padding: 4px 10px 4px 5px;
+    font-size: 12.5px;
+  }
+
+  .btn-outline-auth {
+    margin-left: 0;
+    padding: 6px 12px;
+    font-size: 12.5px;
+  }
+
+  .btn-theme-toggle {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+
+  .page-container {
+    padding: 24px 16px 72px 16px;
+  }
+
+  .hero-title {
+    font-size: 34px;
+    line-height: 1.15;
+  }
+
+  .hero-sub {
+    font-size: 14px;
+    margin-bottom: 22px;
+  }
+
+  .diary-title {
+    font-size: 32px;
+  }
+
+  .title-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
+  .search-bar-container {
+    max-width: 100%;
+  }
+
+  .search-input {
+    min-width: 0;
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  .search-btn {
+    padding: 10px 16px;
+    font-size: 13.5px;
+    flex-shrink: 0;
+  }
+
+  .editorial-grid {
+    gap: 18px;
+  }
+
+  .card-cover {
+    height: 320px;
+    padding: 16px;
+  }
+
+  /* Modals on Mobile */
+  .editorial-modal {
+    padding: 10px;
+  }
+
+  .modal-box {
+    padding: 22px 16px;
+    max-height: 92vh;
+  }
+
+  .modal-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .modal-poster-img {
+    max-height: 280px;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  .modal-film-title {
+    font-size: 24px;
+  }
+
+  .modal-suggestions-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .chat-modal-box {
+    height: 86vh;
+    max-height: 86vh;
+    padding: 16px;
+  }
+
+  /* Profile & Community on Mobile */
+  .profile-identity-card {
+    padding: 20px 16px;
+    gap: 18px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .profile-fields-col {
+    text-align: left;
+  }
+
+  .profile-view-identity {
+    text-align: center;
+  }
+
+  .profile-display-name {
+    font-size: 24px;
+  }
+
+  .fav-section-title {
+    font-size: 21px;
+  }
+
+  .fav-search-wrap {
+    width: 100%;
+  }
+
+  .user-card {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .user-card-info {
+    min-width: 120px;
+  }
+
+  .cinematch-toast {
+    max-width: calc(100vw - 32px);
+    text-align: center;
+    font-size: 13px;
+    padding: 10px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .fav-five-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .fav-slot-poster,
+  .fav-slot-director-fallback {
+    height: 165px;
+  }
+
+  .fav-slot-empty {
+    min-height: 185px;
+  }
+
+  .story-preview-img {
+    max-height: 44vh;
+  }
+}
+
