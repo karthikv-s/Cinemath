@@ -2339,6 +2339,47 @@ def send_message():
         return jsonify({"error": "Failed to send message"}), 500
 
 
+@app.route("/api/messages/unread", methods=["GET"])
+def get_unread_messages():
+    username = require_auth_user()
+    if not username:
+        return jsonify({"total_unread": 0, "conversations": []})
+    try:
+        conn = get_user_db()
+        cursor = conn.cursor()
+        rows = cursor.execute('''
+            SELECT m.sender, m.body, m.created_at, m.is_read, COALESCE(p.avatar_data, '')
+            FROM messages m
+            LEFT JOIN user_profiles p ON p.username = m.sender
+            WHERE m.recipient = ?
+            ORDER BY m.id DESC
+            LIMIT 100
+        ''', (username,)).fetchall()
+        conn.close()
+
+        by_sender = {}
+        total_unread = 0
+        for sender, body, created_at, is_read, avatar in rows:
+            if is_read == 0:
+                total_unread += 1
+            if sender not in by_sender:
+                by_sender[sender] = {
+                    "sender": sender,
+                    "avatar_data": avatar,
+                    "latest_body": body,
+                    "latest_at": created_at,
+                    "unread_count": 1 if is_read == 0 else 0
+                }
+            elif is_read == 0:
+                by_sender[sender]["unread_count"] += 1
+
+        convs = sorted(by_sender.values(), key=lambda c: (c["unread_count"] == 0, -(c["latest_at"] or 0)))
+        return jsonify({"total_unread": total_unread, "conversations": convs[:20]})
+    except Exception as e:
+        print("Unread messages error:", e)
+        return jsonify({"total_unread": 0, "conversations": []})
+
+
 @app.route("/api/poster-proxy", methods=["GET"])
 def poster_proxy():
     """Proxy TMDB/Unsplash poster images with same-origin headers for HTML5 Canvas story card export."""

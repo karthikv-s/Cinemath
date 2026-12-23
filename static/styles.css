@@ -2321,3 +2321,73 @@ html, body {
   }
 }
 
+/* Navbar Notification Bell & Inbox */
+.btn-notif-bell {
+  position: relative;
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  color: var(--text-main);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  cursor: pointer;
+  margin-left: 4px;
+  transition: transform 0.15s ease, border-color 0.2s ease;
+}
+
+.btn-notif-bell:hover {
+  border-color: var(--accent-terracotta);
+  transform: scale(1.06);
+}
+
+.notif-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e03131;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.inbox-conv-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-card);
+  border-radius: 4px;
+  background: var(--bg-card-subtle);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.inbox-conv-row:hover {
+  border-color: var(--accent-terracotta);
+}
+
+.inbox-conv-row.unread {
+  border-left: 3px solid var(--accent-terracotta);
+  background: var(--accent-terracotta-light);
+}
+
+.inbox-conv-preview {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+

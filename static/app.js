@@ -1043,19 +1043,24 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function updateAuthNavButton() {
+    const btnNotif = document.getElementById('btnNotifNav');
     if (currentUser) {
       if (btnLoginNav) btnLoginNav.style.display = 'none';
+      if (btnNotif) btnNotif.style.display = 'inline-flex';
       if (btnProfileNav) {
         btnProfileNav.style.display = 'inline-flex';
         navProfileName.textContent = currentUser;
         updateNavAvatar();
       }
+      if (typeof startNotifPolling === 'function') startNotifPolling();
     } else {
+      if (btnNotif) btnNotif.style.display = 'none';
       if (btnProfileNav) btnProfileNav.style.display = 'none';
       if (btnLoginNav) {
         btnLoginNav.style.display = 'inline-block';
         btnLoginNav.textContent = 'Sign In';
       }
+      if (typeof stopNotifPolling === 'function') stopNotifPolling();
     }
   }
 
@@ -2037,6 +2042,7 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshChatMessages().then(() => {
       if (chatMessagesList) chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
       loadMyConnections();
+      pollUnreadMessages(true);
     });
     clearInterval(chatPollTimer);
     chatPollTimer = setInterval(refreshChatMessages, 4000);
@@ -2440,4 +2446,110 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast('Story PNG downloaded & profile link copied for IG Sticker!');
     });
   }
+
+  // --- Live Message Notification System (Bell Badge, Inbox Modal & Toast) ---
+  const btnNotifNav = document.getElementById('btnNotifNav');
+  const notifBadge = document.getElementById('notifBadge');
+  const inboxModal = document.getElementById('inboxModal');
+  const closeInboxModal = document.getElementById('closeInboxModal');
+  const inboxConversationsList = document.getElementById('inboxConversationsList');
+  let notifPollTimer = null;
+  let lastKnownUnread = null;
+  let cachedConversations = [];
+
+  function renderNotifBadge(count) {
+    if (!notifBadge) return;
+    if (count > 0) {
+      notifBadge.textContent = count > 99 ? '99+' : String(count);
+      notifBadge.style.display = 'inline-flex';
+    } else {
+      notifBadge.style.display = 'none';
+    }
+  }
+
+  function renderInboxModal() {
+    if (!inboxConversationsList) return;
+    inboxConversationsList.innerHTML = '';
+    if (!cachedConversations.length) {
+      inboxConversationsList.innerHTML = '<p style="color:var(--text-muted);padding:16px 0;">No messages yet. Visit Community to message someone!</p>';
+      return;
+    }
+    cachedConversations.forEach(c => {
+      const row = document.createElement('div');
+      row.className = `inbox-conv-row ${c.unread_count > 0 ? 'unread' : ''}`;
+      const avatarInner = c.avatar_data
+        ? `<img src="${c.avatar_data}" alt="@${c.sender}">`
+        : c.sender.charAt(0).toUpperCase();
+      const safeBody = String(c.latest_body || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const unreadPill = c.unread_count > 0 ? `<span class="unread-dot">${c.unread_count} new</span>` : '';
+      row.innerHTML = `
+        <div class="user-card-avatar" style="width:42px;height:42px;font-size:16px;">${avatarInner}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;font-size:14px;color:var(--text-main);">@${c.sender}${unreadPill}</div>
+          <div class="inbox-conv-preview">${safeBody}</div>
+        </div>
+        <span style="font-size:11px;color:var(--text-subtle);white-space:nowrap;">${formatMsgTime(c.latest_at)}</span>
+      `;
+      row.addEventListener('click', () => {
+        if (inboxModal) inboxModal.style.display = 'none';
+        openChatModal(c.sender, c.avatar_data);
+      });
+      inboxConversationsList.appendChild(row);
+    });
+  }
+
+  async function pollUnreadMessages(silent = false) {
+    if (!currentUser) return;
+    try {
+      const res = await fetch('/api/messages/unread');
+      if (!res.ok) return;
+      const data = await res.json();
+      const total = data.total_unread || 0;
+      cachedConversations = data.conversations || [];
+      renderNotifBadge(total);
+
+      if (!silent && lastKnownUnread !== null && total > lastKnownUnread) {
+        const newestUnread = cachedConversations.find(c => c.unread_count > 0);
+        if (newestUnread && newestUnread.sender !== activeChatPartner) {
+          const preview = String(newestUnread.latest_body || '').slice(0, 45);
+          showToast(`💬 @${newestUnread.sender}: "${preview}"`);
+        }
+        if (viewCommunity && viewCommunity.style.display !== 'none') {
+          loadMyConnections();
+        }
+      }
+      lastKnownUnread = total;
+      if (inboxModal && inboxModal.style.display === 'flex') {
+        renderInboxModal();
+      }
+    } catch (_) {}
+  }
+
+  function startNotifPolling() {
+    pollUnreadMessages(true);
+    clearInterval(notifPollTimer);
+    notifPollTimer = setInterval(() => pollUnreadMessages(false), 8000);
+  }
+
+  function stopNotifPolling() {
+    clearInterval(notifPollTimer);
+    lastKnownUnread = null;
+    cachedConversations = [];
+    renderNotifBadge(0);
+  }
+
+  if (btnNotifNav && inboxModal) {
+    btnNotifNav.addEventListener('click', async () => {
+      if (!currentUser) return;
+      inboxModal.style.display = 'flex';
+      inboxConversationsList.innerHTML = '<p style="color:var(--text-muted);padding:16px 0;">✦ Loading messages…</p>';
+      await pollUnreadMessages(true);
+      renderInboxModal();
+    });
+  }
+  if (closeInboxModal && inboxModal) {
+    closeInboxModal.addEventListener('click', () => inboxModal.style.display = 'none');
+    inboxModal.querySelector('.modal-backdrop').addEventListener('click', () => inboxModal.style.display = 'none');
+  }
+  if (currentUser) startNotifPolling();
 });
