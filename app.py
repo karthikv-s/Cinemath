@@ -37,21 +37,36 @@ except ImportError:
                     os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
 # Initialize NLTK NLP components
+if os.environ.get("VERCEL"):
+    _nltk_dir = "/tmp/nltk_data"
+    os.makedirs(_nltk_dir, exist_ok=True)
+    if _nltk_dir not in nltk.data.path:
+        nltk.data.path.insert(0, _nltk_dir)
+else:
+    _nltk_dir = None
+
 try:
     lemmatizer = WordNetLemmatizer()
     stop_words = set(stopwords.words('english'))
 except Exception:
-    nltk.download('stopwords', quiet=True)
-    nltk.download('wordnet', quiet=True)
-    nltk.download('omw-1.4', quiet=True)
-    lemmatizer = WordNetLemmatizer()
-    stop_words = set(stopwords.words('english'))
+    try:
+        nltk.download('stopwords', download_dir=_nltk_dir, quiet=True)
+        nltk.download('wordnet', download_dir=_nltk_dir, quiet=True)
+        nltk.download('omw-1.4', download_dir=_nltk_dir, quiet=True)
+        lemmatizer = WordNetLemmatizer()
+        stop_words = set(stopwords.words('english'))
+    except Exception:
+        lemmatizer = None
+        stop_words = set()
 
 def preprocess_text(text):
     text = re.sub(r'<.*?>', ' ', str(text))
     text = re.sub(r'[^a-zA-Z\s]', '', text.lower())
     tokens = text.split()
-    cleaned = [lemmatizer.lemmatize(w) for w in tokens if w not in stop_words and len(w) > 2]
+    if lemmatizer is not None:
+        cleaned = [lemmatizer.lemmatize(w) for w in tokens if w not in stop_words and len(w) > 2]
+    else:
+        cleaned = [w for w in tokens if w not in stop_words and len(w) > 2]
     return ' '.join(cleaned)
 
 app = Flask(__name__)
@@ -2505,7 +2520,8 @@ def send_web_push_async(recipient, sender, body):
                         subscription_info=json.loads(sub_json),
                         data=payload,
                         vapid_private_key=priv_pem,
-                        vapid_claims={"sub": "mailto:notifications@cinematch.app"}
+                        vapid_claims={"sub": "mailto:notifications@cinematch.app"},
+                        timeout=5
                     )
                 except WebPushException as ex:
                     if ex.response is not None and ex.response.status_code in (404, 410):
@@ -2521,7 +2537,10 @@ def send_web_push_async(recipient, sender, body):
         except Exception as e:
             print("WebPush worker error:", e)
 
-    threading.Thread(target=_worker, daemon=True).start()
+    if os.environ.get("VERCEL"):
+        _worker()
+    else:
+        threading.Thread(target=_worker, daemon=True).start()
 
 
 @app.route("/api/push/vapid-public-key", methods=["GET"])

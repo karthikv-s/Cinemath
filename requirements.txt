@@ -6,9 +6,6 @@ pywebpush
 requests
 scikit-learn
 joblib
-pandas
-datasets
 nltk
 python-dotenv
 werkzeug
-reportlab

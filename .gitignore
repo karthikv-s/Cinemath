@@ -17,9 +17,9 @@ env/
 *.tsv.gz
 *.tsv
 
-# === Trained ML artifacts (re-trainable via train_model.py) ===
-sentiment_model.pkl
-tfidf_vectorizer.pkl
+# === Trained ML artifacts (tracked for Vercel serverless; re-trainable via train_model.py) ===
+# sentiment_model.pkl
+# tfidf_vectorizer.pkl
 
 # === SQLite databases ===
 *.db
