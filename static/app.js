@@ -2209,7 +2209,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeStoryShareModal = document.getElementById('closeStoryShareModal');
   const storyPreviewImg = document.getElementById('storyPreviewImg');
   const btnNativeShareStory = document.getElementById('btnNativeShareStory');
-  const btnShareWhatsAppLink = document.getElementById('btnShareWhatsAppLink');
   const btnDownloadStory = document.getElementById('btnDownloadStory');
   const btnCopyStoryProfileLink = document.getElementById('btnCopyStoryProfileLink');
   const storyShareHint = document.getElementById('storyShareHint');
@@ -2341,18 +2340,66 @@ document.addEventListener('DOMContentLoaded', () => {
     ctx.fillText(meta, W / 2, curY + 8);
     curY += 68;
 
-    // 5. Star Rating + Sentiment Pill
+    // 5. Star Rating (vector-drawn so half-stars never render as missing glyphs) + Sentiment Pill
+    const drawVectorStar = (cx, cy, outerR, innerR, mode) => {
+      const traceStar = () => {
+        ctx.beginPath();
+        for (let p = 0; p < 10; p++) {
+          const r = p % 2 === 0 ? outerR : innerR;
+          const angle = -Math.PI / 2 + (p * Math.PI) / 5;
+          const sx = cx + Math.cos(angle) * r;
+          const sy = cy + Math.sin(angle) * r;
+          if (p === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+      };
+      // Empty outline
+      traceStar();
+      ctx.strokeStyle = '#d96446';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      if (mode === 'full') {
+        traceStar();
+        ctx.fillStyle = '#d96446';
+        ctx.fill();
+      } else if (mode === 'half') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx - outerR - 4, cy - outerR - 4, outerR + 4, (outerR + 4) * 2);
+        ctx.clip();
+        traceStar();
+        ctx.fillStyle = '#d96446';
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
     const fullStars = Math.floor(ratingVal);
     const hasHalf = (ratingVal - fullStars) >= 0.5;
-    let starsStr = '';
+    const outerR = 24;
+    const innerR = 10.5;
+    const starStep = 56;
+    const starsWidth = 4 * starStep + outerR * 2;
+    const ratingLabel = `${ratingVal} / 5`;
+    ctx.font = '700 54px Inter, sans-serif';
+    const labelWidth = ctx.measureText(ratingLabel).width;
+    const gap = 24;
+    const totalRowW = starsWidth + gap + labelWidth;
+    const firstStarCx = (W - totalRowW) / 2 + outerR;
+    const starCy = curY - 6;
+
     for (let i = 0; i < 5; i++) {
-      if (i < fullStars) starsStr += '★';
-      else if (i === fullStars && hasHalf) starsStr += '⯪';
-      else starsStr += '☆';
+      let mode = 'empty';
+      if (i < fullStars) mode = 'full';
+      else if (i === fullStars && hasHalf) mode = 'half';
+      drawVectorStar(firstStarCx + i * starStep, starCy, outerR, innerR, mode);
     }
+    ctx.save();
     ctx.fillStyle = '#d96446';
-    ctx.font = '700 58px Inter, sans-serif';
-    ctx.fillText(`${starsStr}  ${ratingVal} / 5`, W / 2, curY + 12);
+    ctx.textAlign = 'left';
+    ctx.fillText(ratingLabel, firstStarCx + 4 * starStep + outerR + gap, curY + 12);
+    ctx.restore();
     curY += 62;
 
     if (sentLbl) {
@@ -2389,7 +2436,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (storyShareHint) {
       storyShareHint.textContent = currentUser
-        ? `Link included: ${getMyProfileShareUrl()} (paste into IG Link Sticker or WhatsApp caption)`
+        ? `Profile link auto-copied on share: ${getMyProfileShareUrl()}`
         : '';
     }
 
@@ -2422,17 +2469,6 @@ document.addEventListener('DOMContentLoaded', () => {
       navigator.clipboard.writeText(url)
         .then(() => showToast('Profile link copied — paste it in your IG Story Link Sticker!'))
         .catch(() => showToast(url));
-    });
-  }
-
-  if (btnShareWhatsAppLink) {
-    btnShareWhatsAppLink.addEventListener('click', async () => {
-      const profileUrl = getMyProfileShareUrl();
-      const titleText = modalTitle ? modalTitle.textContent : 'CineMatch Review';
-      const shareCaption = `Just rated ${titleText} ${currentRating}/5 on CineMatch! Tap to view my profile & reviews: ${profileUrl}`;
-      try { await navigator.clipboard.writeText(profileUrl); } catch (_) {}
-      window.open(`https://wa.me/?text=${encodeURIComponent(shareCaption)}`, '_blank');
-      showToast('Opening WhatsApp with your clickable CineMatch profile link!');
     });
   }
 
