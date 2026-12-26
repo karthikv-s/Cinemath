@@ -15,6 +15,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const navAvatarWrap = document.getElementById('navAvatarWrap');
   const navProfileName = document.getElementById('navProfileName');
   const themeToggleBtn = document.getElementById('themeToggleBtn');
+  const btnNotifNav = document.getElementById('btnNotifNav');
+  const notifBadge = document.getElementById('notifBadge');
+  const inboxModal = document.getElementById('inboxModal');
+  const closeInboxModal = document.getElementById('closeInboxModal');
+  const inboxConversationsList = document.getElementById('inboxConversationsList');
+  let notifPollTimer = null;
+  let lastKnownUnread = null;
+  let cachedConversations = [];
+  const btnEnablePush = document.getElementById('btnEnablePush');
+  let swRegistration = null;
 
   function syncThemeUI() {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -2448,14 +2458,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // --- Live Message Notification System (Bell Badge, Inbox Modal & Toast) ---
-  const btnNotifNav = document.getElementById('btnNotifNav');
-  const notifBadge = document.getElementById('notifBadge');
-  const inboxModal = document.getElementById('inboxModal');
-  const closeInboxModal = document.getElementById('closeInboxModal');
-  const inboxConversationsList = document.getElementById('inboxConversationsList');
-  let notifPollTimer = null;
-  let lastKnownUnread = null;
-  let cachedConversations = [];
 
   function renderNotifBadge(count) {
     if (!notifBadge) return;
@@ -2554,8 +2556,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (currentUser) startNotifPolling();
 
   // --- Service Worker & Background Web Push (Works even when browser is closed) ---
-  const btnEnablePush = document.getElementById('btnEnablePush');
-  let swRegistration = null;
 
   function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - base64String.length % 4) % 4);
