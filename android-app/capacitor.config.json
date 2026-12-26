@@ -3,11 +3,11 @@
   "appName": "CineMatch",
   "webDir": "www",
   "server": {
-    "url": "https://cinematch-uvti.onrender.com",
+    "url": "https://cinematch-lime-beta.vercel.app",
     "cleartext": false,
     "allowNavigation": [
-      "cinematch-uvti.onrender.com",
-      "*.onrender.com"
+      "cinematch-lime-beta.vercel.app",
+      "*.vercel.app"
     ]
   },
   "android": {
