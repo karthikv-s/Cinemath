@@ -94,7 +94,8 @@ def require_auth_user(expected_username=None):
         return None
     return sess_user
 
-DB_PATH = os.environ.get("DB_PATH", "database.db")
+_default_db_path = "/tmp/database.db" if os.environ.get("VERCEL") else "database.db"
+DB_PATH = os.environ.get("DB_PATH", _default_db_path)
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
