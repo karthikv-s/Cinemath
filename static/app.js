@@ -2209,6 +2209,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeStoryShareModal = document.getElementById('closeStoryShareModal');
   const storyPreviewImg = document.getElementById('storyPreviewImg');
   const btnNativeShareStory = document.getElementById('btnNativeShareStory');
+  const btnShareWhatsAppLink = document.getElementById('btnShareWhatsAppLink');
   const btnDownloadStory = document.getElementById('btnDownloadStory');
   const btnCopyStoryProfileLink = document.getElementById('btnCopyStoryProfileLink');
   const storyShareHint = document.getElementById('storyShareHint');
@@ -2421,6 +2422,17 @@ document.addEventListener('DOMContentLoaded', () => {
       navigator.clipboard.writeText(url)
         .then(() => showToast('Profile link copied — paste it in your IG Story Link Sticker!'))
         .catch(() => showToast(url));
+    });
+  }
+
+  if (btnShareWhatsAppLink) {
+    btnShareWhatsAppLink.addEventListener('click', async () => {
+      const profileUrl = getMyProfileShareUrl();
+      const titleText = modalTitle ? modalTitle.textContent : 'CineMatch Review';
+      const shareCaption = `Just rated ${titleText} ${currentRating}/5 on CineMatch! Tap to view my profile & reviews: ${profileUrl}`;
+      try { await navigator.clipboard.writeText(profileUrl); } catch (_) {}
+      window.open(`https://wa.me/?text=${encodeURIComponent(shareCaption)}`, '_blank');
+      showToast('Opening WhatsApp with your clickable CineMatch profile link!');
     });
   }
 

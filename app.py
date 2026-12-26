@@ -614,7 +614,9 @@ def index(username=None):
         if username
         else "CineMatch — Your personal AI-powered film diary. Log reviews, get sentiment analysis, and discover films tailored to your taste."
     )
-    return render_template("index.html", og_title=og_title, og_desc=og_desc)
+    og_url = request.url
+    og_image = f"{request.url_root.rstrip('/')}/static/icon.svg"
+    return render_template("index.html", og_title=og_title, og_desc=og_desc, og_url=og_url, og_image=og_image)
 
 
 @app.route("/sw.js")
