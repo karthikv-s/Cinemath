@@ -66,6 +66,11 @@
           <input type="search" id="searchInput" name="movie_search" class="search-input" placeholder="Search a film you love (e.g. Naran, Shawshank, Inception)..." autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly');">
           <button id="searchBtn" class="search-btn" type="button">Search</button>
         </div>
+        <div style="margin-top:14px;display:flex;justify-content:center;">
+          <a href="/download/CineMatch.apk" download="CineMatch.apk" class="btn-secondary-outline" style="text-decoration:none;font-size:13px;padding:8px 16px;display:inline-flex;align-items:center;gap:6px;">
+            📱 Download Android App (.apk)
+          </a>
+        </div>
       </section>
 
       <section id="resultsSection" class="results-section">
@@ -493,6 +498,10 @@
       <div id="inboxConversationsList" style="display:flex;flex-direction:column;gap:10px;max-height:58vh;overflow-y:auto;"></div>
     </div>
   </div>
+
+  <footer style="text-align:center;padding:24px 16px 36px;color:var(--text-muted);font-size:12.5px;">
+    CineMatch &middot; <a href="/download/CineMatch.apk" download="CineMatch.apk" style="color:var(--accent);text-decoration:none;font-weight:500;">Download Android App (.apk)</a>
+  </footer>
 
   <script src="/static/app.js?v=4"></script>
 </body>

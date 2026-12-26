@@ -8,6 +8,7 @@ __pycache__/
 *.tsv
 *.tsv.gz
 *.apk
+!static/CineMatch.apk
 *.pdf
 *.bat
 android-app/

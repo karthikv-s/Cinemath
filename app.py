@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request, render_template, session, Response
+from flask import Flask, jsonify, request, render_template, session, Response, send_from_directory
 from flask_cors import CORS
 import requests
 import sqlite3
@@ -622,6 +622,17 @@ def index(username=None):
 @app.route("/sw.js")
 def service_worker():
     return app.send_static_file("sw.js")
+
+
+@app.route("/download/CineMatch.apk")
+def download_android_apk():
+    return send_from_directory(
+        "static",
+        "CineMatch.apk",
+        as_attachment=True,
+        download_name="CineMatch.apk",
+        mimetype="application/vnd.android.package-archive",
+    )
 
 @app.route("/api/health", methods=["GET"])
 def health_check():

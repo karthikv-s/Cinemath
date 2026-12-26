@@ -34,6 +34,7 @@ android-app/android/.gradle/
 android-app/android/build/
 android-app/android/app/build/
 *.apk
+!static/CineMatch.apk
 
 # === OS / Editor ===
 .DS_Store
