@@ -26,6 +26,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnEnablePush = document.getElementById('btnEnablePush');
   let swRegistration = null;
 
+  function isRunningInApk() {
+    const cap = window.Capacitor;
+    const isCapNative = !!(cap && (typeof cap.isNativePlatform !== 'function' || cap.isNativePlatform()));
+    const isAndroidWebView = /Android/i.test(navigator.userAgent) && /\bwv\b/i.test(navigator.userAgent);
+    return isCapNative || isAndroidWebView;
+  }
+
+  if (isRunningInApk()) {
+    document.querySelectorAll('.apk-download-only').forEach(el => {
+      el.style.display = 'none';
+    });
+  }
+
   function syncThemeUI() {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     if (themeToggleBtn) {
@@ -2452,9 +2465,56 @@ document.addEventListener('DOMContentLoaded', () => {
     shareStoryBtn.addEventListener('click', generateAndOpenStoryCard);
   }
 
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || '');
+        const comma = res.indexOf(',');
+        resolve(comma >= 0 ? res.slice(comma + 1) : res);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function writeStoryToCapacitor(blob, filename, directory = 'CACHE') {
+    const fs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+    if (!fs) return null;
+    const base64Data = await blobToBase64(blob);
+    const result = await fs.writeFile({
+      path: filename,
+      data: base64Data,
+      directory
+    });
+    return result && result.uri ? result.uri : null;
+  }
+
   if (btnDownloadStory) {
-    btnDownloadStory.addEventListener('click', () => {
+    btnDownloadStory.addEventListener('click', async () => {
       if (!latestStoryBlob) return;
+      const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+      if (isRunningInApk()) {
+        try {
+          await writeStoryToCapacitor(latestStoryBlob, latestStoryFilename, 'DOCUMENTS');
+          showToast('Story card saved to Documents!');
+          return;
+        } catch (_) {
+          try {
+            const cacheUri = await writeStoryToCapacitor(latestStoryBlob, latestStoryFilename, 'CACHE');
+            if (cacheUri && capShare) {
+              await capShare.share({
+                title: 'Save Story Card',
+                url: cacheUri,
+                dialogTitle: 'Save or Share Story Card'
+              });
+              return;
+            }
+          } catch (err) {
+            console.error('Native download error:', err);
+          }
+        }
+      }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(latestStoryBlob);
       a.download = latestStoryFilename;
@@ -2478,10 +2538,30 @@ document.addEventListener('DOMContentLoaded', () => {
       const profileUrl = getMyProfileShareUrl();
       try { await navigator.clipboard.writeText(profileUrl); } catch (_) {}
 
-      const file = new File([latestStoryBlob], latestStoryFilename, { type: 'image/png' });
       const titleText = modalTitle ? modalTitle.textContent : 'CineMatch Review';
       const shareCaption = `Just rated ${titleText} ${currentRating}/5 on CineMatch! View my profile: ${profileUrl}`;
 
+      // Native Capacitor Android APK share sheet (WebView lacks navigator.share({ files }))
+      const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+      if (capShare) {
+        try {
+          const uri = await writeStoryToCapacitor(latestStoryBlob, latestStoryFilename, 'CACHE');
+          if (uri) {
+            await capShare.share({
+              title: titleText,
+              text: shareCaption,
+              url: uri,
+              dialogTitle: 'Share Story Card'
+            });
+            return;
+          }
+        } catch (err) {
+          if (err && /cancel/i.test(String(err.message || err))) return;
+          console.error('Capacitor Share error:', err);
+        }
+      }
+
+      const file = new File([latestStoryBlob], latestStoryFilename, { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
