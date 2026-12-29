@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Noto+Sans+Malayalam:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=5">
+  <link rel="stylesheet" href="/static/styles.css?v=6">
   <script>
     if (localStorage.getItem('cinematch_theme') === 'dark') {
       document.documentElement.setAttribute('data-theme', 'dark');
@@ -309,6 +309,7 @@
           <div class="modal-review-form">
             <h3 class="form-title">Log Your Review</h3>
 
+            <div id="rewatchNotice" class="rewatch-notice" style="display: none;"></div>
             <div id="unreleasedNotice" class="unreleased-notice" style="display: none;">
               ⏳ This title hasn't been released yet — you can rate and review it once it's out!
             </div>
@@ -503,6 +504,6 @@
     CineMatch &middot; <a href="/download/CineMatch.apk" download="CineMatch.apk" style="color:var(--accent);text-decoration:none;font-weight:500;">Download Android App (.apk)</a>
   </footer>
 
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>

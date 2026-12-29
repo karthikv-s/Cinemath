@@ -271,6 +271,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
+      const rewatchBadgeHtml = movie.is_rewatch
+        ? `<span class="rewatch-badge">🔄 ${movie.rewatch_label || 'Rewatch'}</span>`
+        : '';
+
       card.innerHTML = `
         <div class="card-cover" style="background: ${coverInfo.bg};">
           ${movie.poster_url ? `<img class="cover-poster-img" src="${movie.poster_url}" alt="${movie.title}" onerror="this.style.display='none'">` : ''}
@@ -285,7 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <h3 class="card-film-title">${movie.title}</h3>
             <span class="card-year">${year}</span>
           </div>
-          ${scopeBadgeHtml}
+          ${rewatchBadgeHtml}${scopeBadgeHtml}
           <div class="dash-rating-bar">
             ${dashBarsHtml}
           </div>
@@ -674,7 +678,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentSeriesTmdbId = null;
   let currentReviewId = null;
   let currentReleaseDate = '';
+  let currentWatchCount = 1;
+  let currentIsRewatch = false;
 
+  const rewatchNotice = document.getElementById('rewatchNotice');
   const unreleasedNotice = document.getElementById('unreleasedNotice');
   const reviewFormInputs = document.getElementById('reviewFormInputs');
   const deleteReviewBtn = document.getElementById('deleteReviewBtn');
@@ -857,6 +864,37 @@ document.addEventListener('DOMContentLoaded', () => {
     sentimentResult.style.display = 'none';
     document.getElementById('modalSuggestions').style.display = 'none';
 
+    const formatOrdinal = (n) => {
+      const mod100 = n % 100;
+      if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+      return `${n}${ { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th' }`;
+    };
+    if (isLoggedReview) {
+      currentWatchCount = movie.watch_count || 1;
+      currentIsRewatch = Boolean(movie.is_rewatch || currentWatchCount >= 2);
+      if (rewatchNotice) {
+        if (currentIsRewatch) {
+          rewatchNotice.textContent = `🔄 ${movie.rewatch_label || `Rewatch (${formatOrdinal(currentWatchCount)} Watch)`}`;
+          rewatchNotice.style.display = 'block';
+        } else {
+          rewatchNotice.style.display = 'none';
+        }
+      }
+    } else {
+      const prevLogs = (allReviewsCache || []).filter(r => String(r.id) === String(currentMovieId));
+      const nextWatch = prevLogs.length + 1;
+      currentWatchCount = nextWatch;
+      currentIsRewatch = nextWatch >= 2;
+      if (rewatchNotice) {
+        if (currentIsRewatch) {
+          rewatchNotice.textContent = `🔄 Rewatch — You've logged this ${prevLogs.length} time${prevLogs.length > 1 ? 's' : ''} before (Logging ${formatOrdinal(nextWatch)} Watch)`;
+          rewatchNotice.style.display = 'block';
+        } else {
+          rewatchNotice.style.display = 'none';
+        }
+      }
+    }
+
     // Check if movie/series is unreleased
     const todayIso = new Date().toISOString().slice(0, 10);
     const todayYear = new Date().getFullYear();
@@ -1010,6 +1048,16 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       if (data.review_id) currentReviewId = data.review_id;
+      if (data.watch_count) currentWatchCount = data.watch_count;
+      currentIsRewatch = Boolean(data.is_rewatch);
+      if (rewatchNotice) {
+        if (currentIsRewatch) {
+          rewatchNotice.textContent = `🔄 ${data.rewatch_label || 'Rewatch'}`;
+          rewatchNotice.style.display = 'block';
+        } else {
+          rewatchNotice.style.display = 'none';
+        }
+      }
       if (deleteReviewBtn) deleteReviewBtn.style.display = currentReviewId ? 'inline-block' : 'none';
 
       sentimentResult.style.display = 'block';
@@ -1017,8 +1065,8 @@ document.addEventListener('DOMContentLoaded', () => {
       sentimentTags.textContent = data.tone_tags ? data.tone_tags.join(', ') : '';
       sentimentScoreBar.style.width = `${data.sentiment_score * 100}%`;
       sentimentRecommendations.textContent = wasUpdating
-        ? 'Your review has been updated!'
-        : 'Your review has been successfully logged to your diary!';
+        ? (currentIsRewatch ? `Your ${data.rewatch_label.toLowerCase()} has been updated!` : 'Your review has been updated!')
+        : (currentIsRewatch ? `🔄 Logged as ${data.rewatch_label}!` : 'Your review has been successfully logged to your diary!');
 
       // Render similar movie/series recommendations below the review
       const modalSuggestions = document.getElementById('modalSuggestions');
@@ -2415,15 +2463,23 @@ document.addEventListener('DOMContentLoaded', () => {
     ctx.restore();
     curY += 62;
 
-    if (sentLbl) {
+    if (sentLbl || currentIsRewatch) {
+      const ord = (n) => {
+        const m = n % 100;
+        if (m >= 11 && m <= 13) return `${n}th`;
+        return `${n}${ { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th' }`;
+      };
+      const pillLabel = currentIsRewatch
+        ? (sentLbl ? `${sentLbl}  •  REWATCH (${ord(currentWatchCount)})` : `REWATCH (${ord(currentWatchCount)} WATCH)`)
+        : sentLbl;
       ctx.fillStyle = 'rgba(217, 100, 70, 0.22)';
-      const pillW = 240, pillH = 44;
+      const pillW = currentIsRewatch ? 440 : 240, pillH = 44;
       ctx.beginPath();
       ctx.roundRect((W - pillW) / 2, curY, pillW, pillH, 22);
       ctx.fill();
       ctx.fillStyle = '#f2ede4';
       ctx.font = '700 22px Inter, sans-serif';
-      ctx.fillText(sentLbl, W / 2, curY + 30);
+      ctx.fillText(pillLabel, W / 2, curY + 30);
       curY += 78;
     }
 

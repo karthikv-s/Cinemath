@@ -1415,6 +1415,22 @@ def get_recommendations():
     return jsonify({"results": results})
 
 
+def _ordinal(n):
+    n = int(n)
+    if 11 <= (n % 100) <= 13:
+        return f"{n}th"
+    return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th') }"
+
+
+def _watch_key(movie_id, review_scope, season_num, episode_num):
+    return (
+        str(movie_id or ""),
+        review_scope or "whole",
+        season_num if season_num is not None else "",
+        episode_num if episode_num is not None else "",
+    )
+
+
 @app.route("/api/review", methods=["POST"])
 def submit_review():
     data = request.get_json(silent=True) or {}
@@ -1488,6 +1504,7 @@ def submit_review():
             
     # Save or Update in Database
     saved_review_id = data.get('review_id')
+    watch_count = 1
     if username and movie_id:
         try:
             now_str = datetime.datetime.now().strftime("%b %Y")
@@ -1526,6 +1543,24 @@ def submit_review():
                     media_type, review_scope, season_num, episode_num, episode_title
                 ))
                 saved_review_id = cursor.lastrowid
+
+            # Compute chronological watch number for this user + title (+ scope)
+            cursor.execute('''
+                SELECT id, review_scope, season_num, episode_num
+                FROM reviews
+                WHERE username = ? AND movie_id = ?
+                ORDER BY id ASC
+            ''', (username, str(movie_id)))
+            target_key = _watch_key(movie_id, review_scope, season_num, episode_num)
+            same_key_ids = [
+                row[0] for row in cursor.fetchall()
+                if _watch_key(movie_id, row[1], row[2], row[3]) == target_key
+            ]
+            if saved_review_id in same_key_ids:
+                watch_count = same_key_ids.index(saved_review_id) + 1
+            else:
+                watch_count = max(1, len(same_key_ids))
+
             conn.commit()
             conn.close()
         except Exception as e:
@@ -1612,8 +1647,13 @@ def submit_review():
                 except Exception:
                     pass
         
+    is_rewatch = watch_count >= 2
+    rewatch_label = f"Rewatch ({_ordinal(watch_count)} Watch)" if is_rewatch else ""
     return jsonify({
         "review_id": saved_review_id,
+        "watch_count": watch_count,
+        "is_rewatch": is_rewatch,
+        "rewatch_label": rewatch_label,
         "sentiment": sentiment,
         "sentiment_score": score,
         "tone_tags": tags,
@@ -1661,8 +1701,10 @@ def get_user_reviews():
         rows = cursor.fetchall()
         conn.close()
         
-        results = []
-        for r in rows:
+        # Compute chronological watch_count per (movie_id, scope, season, episode)
+        watch_counts = {}
+        chrono_items = []
+        for r in reversed(rows):
             lang = r[7] if len(r) > 7 and r[7] else "English"
             year = r[8] if len(r) > 8 and r[8] else ""
             logged_date = r[9] if len(r) > 9 and r[9] else "Recent"
@@ -1672,7 +1714,13 @@ def get_user_reviews():
             episode_num = r[13] if len(r) > 13 else None
             episode_title = r[14] if len(r) > 14 and r[14] else ""
 
-            results.append({
+            wk = _watch_key(r[0], review_scope, season_num, episode_num)
+            watch_counts[wk] = watch_counts.get(wk, 0) + 1
+            wc = watch_counts[wk]
+            is_rewatch = wc >= 2
+            rewatch_label = f"Rewatch ({_ordinal(wc)} Watch)" if is_rewatch else ""
+
+            chrono_items.append({
                 "review_id": r[15] if len(r) > 15 else None,
                 "id": r[0],
                 "title": r[1],
@@ -1688,8 +1736,12 @@ def get_user_reviews():
                 "review_scope": review_scope,
                 "season_num": season_num,
                 "episode_num": episode_num,
-                "episode_title": episode_title
+                "episode_title": episode_title,
+                "watch_count": wc,
+                "is_rewatch": is_rewatch,
+                "rewatch_label": rewatch_label
             })
+        results = list(reversed(chrono_items))
         return jsonify({"results": results})
     except Exception as e:
         print("Fetch Reviews Error:", e)
